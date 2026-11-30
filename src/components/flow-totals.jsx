@@ -25,19 +25,26 @@ function recipeName(recipe) {
 
 
 // Adds up every building in the production chain, from the same graph the Graph view draws
-export default function FlowTotals({ solve, throughput }) {
-	const flow = buildFlow(solve, throughput);
+export default function FlowTotals({ products }) {
+	// Count what the Graph view draws: in the exact buildings layout that includes the splitters
+	// sharing a belt out between a step's buildings and gathering their output back up
+	const exact = state.graphLayout.value === 'exact';
+	const flow = buildFlow(products, { exact });
 
 	const sorter = bestSorter();
 	const buildings = new Map(); // building id → { build, exact, uses }
 	const resources = []; // gathered resources that have no fixed building count
 
-	function add(id, exact, use) {
+	function add(id, need, use) {
 		if(!buildings.has(id)) buildings.set(id, { id, build: 0, exact: 0, uses: [] });
 		const total = buildings.get(id);
-		total.build += wholeBuildings(exact);
-		total.exact += exact;
-		total.uses.push(use);
+		total.build += wholeBuildings(need);
+		total.exact += need;
+		
+		// One line per thing it is used for, however many cards that is spread over
+		const same = total.uses.find(other => other.name === use.name);
+		if(same) same.amount += wholeBuildings(use.amount);
+		else total.uses.push({ name: use.name, amount: wholeBuildings(use.amount) });
 	}
 
 	for(const node of flow.nodes)
@@ -57,7 +64,9 @@ export default function FlowTotals({ solve, throughput }) {
 		else if(node.kind === 'source')
 		{
 			const gatherer = buildingForResource(node.item);
-			if(gatherer?.perBuilding) add(gatherer.building, node.rate / gatherer.perBuilding, { amount: node.rate / gatherer.perBuilding, name: node.item.name });
+			// A mining machine that was filled in as placed is a building like any other
+			if(node.veins) add(gatherer.building, 1, { amount: 1, name: node.item.name });
+			else if(gatherer?.perBuilding) add(gatherer.building, node.rate / gatherer.perBuilding, { amount: node.rate / gatherer.perBuilding, name: node.item.name });
 			else resources.push({ node, gatherer });
 		}
 	}
@@ -86,7 +95,7 @@ export default function FlowTotals({ solve, throughput }) {
 							<td class="uses">
 								{row.uses
 									.sort((a, b) => b.amount - a.amount)
-									.map(use => `${wholeBuildings(use.amount)}× ${use.name}`)
+									.map(use => `${use.amount}× ${use.name}`)
 									.join(', ')
 								}
 							</td>
@@ -128,6 +137,7 @@ export default function FlowTotals({ solve, throughput }) {
 			)}
 
 			<p class="note">
+				Splitters and belts are not counted.
 				"Build" rounds every production step up to whole buildings, so it can be higher than the exact need.
 				Sorters use the fastest type your research has unlocked ({sorter.item.name}, {formatRate(sorter.perMinute)} at the shortest reach, without stacking upgrades),
 				with enough on every input and output of each building to keep it running flat out.

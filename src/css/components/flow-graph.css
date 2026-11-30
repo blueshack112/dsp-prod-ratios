@@ -1,4 +1,99 @@
 @layer components {
+	.product-list {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px 14px;
+		padding: 20px 20px 4px;
+		font-size: 18px;
+		color: lch(100 0 0 / 0.9);
+	}
+
+	.product-list .label {
+		color: lch(100 0 0 / 0.6);
+	}
+
+	.product-list .product {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		padding: 6px 6px 6px 12px;
+		border: 1px solid lch(100 0 0 / 0.3);
+		border-radius: 8px;
+		background-color: lch(0 0 0 / 0.22);
+	}
+
+	.product-list .product input {
+		width: 5.5em;
+		padding: 4px 8px;
+		border: 1px solid lch(100 0 0 / 0.3);
+		border-radius: 4px;
+		background-color: lch(0 0 0 / 0.25);
+		color: var(--neon-green);
+		font: inherit;
+		text-align: right;
+	}
+
+	.product-list .unit {
+		font-size: 14px;
+		color: lch(100 0 0 / 0.55);
+	}
+
+	.product-list .also {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 14px;
+		color: lch(100 0 0 / 0.7);
+	}
+
+	.product-list .also .icon {
+		width: 24px;
+	}
+
+	.product-list .also b {
+		color: var(--neon-green);
+		font-weight: inherit;
+	}
+
+	.product-list .remove {
+		padding: 0 8px;
+		font-size: 20px;
+		color: lch(100 0 0 / 0.6);
+	}
+
+	.product-list .add {
+		padding: 8px 14px;
+		border: 1px dashed lch(100 0 0 / 0.45);
+		border-radius: 8px;
+		font-size: 16px;
+	}
+
+	/* The selector under the product list now only holds settings */
+	.combo-selector.is-settings {
+		grid-template-areas:
+			"specific proliferator seep"
+			"buildings buildings buildings"
+			"recipes recipes recipes"
+		;
+	}
+
+	.combo-selector .seep {
+		grid-area: seep;
+		white-space: nowrap;
+	}
+
+	.combo-selector .seep input {
+		width: 5.5em;
+		padding: 2px 6px;
+		border: 1px solid lch(100 0 0 / 0.3);
+		border-radius: 4px;
+		background-color: lch(0 0 0 / 0.25);
+		color: var(--neon-green);
+		font: inherit;
+		text-align: right;
+	}
+
 	.solver-views {
 		display: flex;
 		gap: 4px;
@@ -61,12 +156,35 @@
 		fill: lch(85 0 0);
 	}
 
+	/* With a card selected: what comes in is blue, what goes out is orange, the rest steps back */
+	.flow-links.has-selection path {
+		stroke: lch(100 0 0 / 0.18);
+	}
+
+	.flow-links path.is-in {
+		stroke: var(--neon-cyan);
+		stroke-width: 3.5;
+	}
+
+	.flow-links path.is-out {
+		stroke: var(--neon-orange);
+		stroke-width: 3.5;
+	}
+
+	.flow-links circle.is-in {
+		fill: var(--neon-cyan);
+	}
+
+	.flow-links circle.is-out {
+		fill: var(--neon-orange);
+	}
+
 
 	.flow-node {
 		position: absolute;
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		grid-template-rows: 56px 1fr;
+		grid-template-rows: 56px auto 1fr;
 		box-sizing: border-box;
 		border: 1px solid lch(100 0 0 / 0.2);
 		border-radius: 8px;
@@ -80,8 +198,31 @@
 	}
 
 	.flow-node.is-splitter {
+		grid-template-rows: 30px auto 1fr;
 		background-color: lch(24 22 70);
 		border-style: dashed;
+		border-radius: 6px;
+		font-size: 11px;
+	}
+	
+	.flow-node.is-splitter .flow-head {
+		gap: 5px;
+		padding: 0 7px;
+	}
+	
+	.flow-node.is-splitter .flow-head > .item {
+		font-size: 5.5px;
+	}
+	
+	.flow-node.is-splitter .ratio {
+		margin-left: auto;
+		font-size: 12px;
+		white-space: nowrap;
+	}
+	
+	.flow-node.is-splitter li {
+		height: 22px;
+		padding: 0 7px;
 	}
 	
 	.flow-node.is-final {
@@ -121,6 +262,29 @@
 		text-align: right;
 	}
 	
+	.flow-target .placed {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		margin-left: 16px;
+		padding-left: 16px;
+		border-left: 1px solid lch(100 0 0 / 0.25);
+	}
+
+	.flow-target .placed input {
+		width: 11em;
+		text-align: left;
+	}
+
+	.flow-target .is-short {
+		color: var(--neon-orange2);
+	}
+
+	.flow-head .load.is-over {
+		border-color: #ff5d5d;
+		color: #ff8a8a;
+	}
+
 	.flow-target > .item {
 		flex: none;
 		font-size: 8px;
@@ -223,6 +387,82 @@
 
 	.flow-inputs .is-locked .rate {
 		color: var(--neon-red);
+	}
+
+
+	.flow-node .sorters {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		padding: 0 4px 0 2px;
+		border-radius: 3px;
+		background-color: lch(100 0 0 / 0.08);
+		font-size: 11px;
+		color: lch(100 0 0 / 0.75);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.flow-node .sorters > .item {
+		font-size: 4.5px;
+	}
+
+	.flow-head .load.is-full {
+		border-color: lch(100 0 0 / 0.2);
+		color: lch(100 0 0 / 0.5);
+	}
+	
+	.flow-node .unit-index {
+		font-size: 12px;
+		color: lch(100 0 0 / 0.5);
+	}
+
+	.flow-head .load {
+		margin-left: auto;
+		padding: 2px 6px;
+		border: 1px solid var(--neon-orange);
+		border-radius: 4px;
+		font-size: 13px;
+		color: var(--neon-orange2);
+		white-space: nowrap;
+	}
+
+
+	.flow-stage {
+		position: absolute;
+		top: 30px;
+		box-sizing: border-box;
+		padding-bottom: 6px;
+		border-bottom: 2px solid lch(100 0 0 / 0.12);
+		text-align: center;
+		font-size: 22px;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: lch(100 0 0 / 0.45);
+	}
+
+	.flow-layout {
+		position: absolute;
+		left: 12px;
+		bottom: 12px;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 4px 10px;
+		border: 1px solid lch(100 0 0 / 0.4);
+		background-color: black;
+		font-size: 14px;
+		cursor: default;
+	}
+
+	.flow-layout select {
+		font: inherit;
+		color: inherit;
+		background-color: black;
+	}
+
+	/* The app forces black text on every option (skeleton.css), so the opened list needs a light background */
+	.flow-layout option {
+		background-color: white;
 	}
 
 

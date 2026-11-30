@@ -276,7 +276,7 @@ export default function Solver(props) {
 	const recipesUnlocked = state.recipesUnlocked.value;
 	const itemsUnlocked = state.itemsUnlocked.value;
 	
-	const [solve, solveNodes] = useMemo(() => {
+	const [solve, solveNodes, extraSolves] = useMemo(() => {
 		let recipesUsed = new Set();
 		let typesUsed = new Set();
 		let solveNodes = new Set();
@@ -335,18 +335,28 @@ export default function Solver(props) {
 			return node;
 		}
 		
-		let solved = solve(state.recipe.value);
+		// Every product on the line is solved against the same set of nodes,
+		// so a step they share is one node with one proliferator setting
+		let shared = new Map();
+		let solved = solve(state.recipe.value, 0, shared);
+		let extraSolves = state.extraProducts.value.map(extra => solve(extra.recipe, 0, shared));
 		state.recipesUsed.value = recipesUsed;
 		state.typesUsed.value = typesUsed;
 		
 		let id = 0;
 		for(let solve of solveNodes) solve.id = ++id;
 		
-		return [solved, solveNodes];
+		return [solved, solveNodes, extraSolves];
 	}, [
 		state.research.value,
 		state.recipe.value,
+		state.extraProducts.value.map(extra => extra.recipe.id).join(),
 	]);
+
+	const products = [
+		{ solve, throughput: state.per.value },
+		...extraSolves.map((solve, index) => ({ solve, throughput: state.extraProducts.value[index]?.per || 0 })),
+	];
 	
 	window.solve = solve;
 	window.solveNodes = Array.from(solveNodes);
@@ -449,14 +459,14 @@ export default function Solver(props) {
 	if(view === 'totals') return (
 		<div class={classNames('solver', { 'has-proliferators': hasProliferators })}>
 			{views}
-			<FlowTotals solve={solve} throughput={state.per.value}/>
+			<FlowTotals products={products}/>
 		</div>
 	);
 
 	if(isGraph) return (
 		<div class={classNames('solver', { 'has-proliferators': hasProliferators })}>
 			{views}
-			<FlowGraph solve={solve} throughput={state.per.value}/>
+			<FlowGraph solve={solve} products={products}/>
 		</div>
 	);
 
@@ -479,11 +489,14 @@ export default function Solver(props) {
 					Throughput
 				</div>
 			</div>
-			<SolveTree
-				solve={solve}
-				throughput={state.per.value}
-				hasProliferators={hasProliferators}
-			/>
+			{products.map(product =>
+				<SolveTree
+					key={product.solve.recipe.id}
+					solve={product.solve}
+					throughput={product.throughput}
+					hasProliferators={hasProliferators}
+				/>
+			)}
 			
 			{/* <footer class="stats">
 				Total facilities: {renderNumber(totalFacilities)}

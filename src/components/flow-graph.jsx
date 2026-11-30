@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import classNames from 'classnames';
 import { Items } from '../lib/data.js';
-import { buildFlow, layoutFlow, buildingForResource, splitRatio, Metrics } from '../lib/flow.js';
+import { buildFlow, layoutFlow, buildingForResource, splitRatio, bestSorter, sorterPlan, wholeBuildings, Layouts } from '../lib/flow.js';
 import state from '../state.js';
 import Item from './item.jsx';
 
@@ -31,8 +31,8 @@ function recipeName(recipe) {
 	return recipe.explicit? recipe.name : Items.find(item => item.id === recipe.results[0]).name;
 }
 
-// Where cards were dragged to by hand, as offsets from the automatic layout. Kept per final recipe
-const movedCards = signal({ recipe: null, offsets: new Map() });
+// Where cards were dragged to by hand, as offsets from the automatic layout. Kept per final recipe and layout
+const movedCards = signal({ recipe: null, layout: null, offsets: new Map() });
 
 // The card picked in the graph, whose amount can then be set from the bar above it
 const selectedKey = signal(null);
@@ -42,13 +42,13 @@ function nodeAmount(node) {
 	if(node.kind === 'recipe')
 	{
 		const building = Items.find(item => item.id === node.building);
-		return { value: node.facilities, icon: building, label: `${building?.name || 'buildings'} making ${recipeName(node.recipe)}` };
+		return { value: node.stepFacilities ?? node.facilities, icon: building, label: `${building?.name || 'buildings'} making ${recipeName(node.recipe)}` };
 	}
 	
 	const gatherer = node.kind === 'source'? buildingForResource(node.item) : null;
 	const building = gatherer && Items.find(item => item.id === gatherer.building);
 	if(node.kind === 'splitter') return { value: node.rate, icon: node.item, label: `${node.item.name} per minute through this splitter` };
-	if(gatherer?.perVein) return { value: node.rate / gatherer.perVein, icon: building, label: `veins of ${node.item.name} under ${building.name}s` };
+	if(gatherer?.perVein) return { value: (node.stepRate ?? node.rate) / gatherer.perVein, veinsOf: node.item, icon: building, label: `veins of ${node.item.name} under ${building.name}s` };
 	if(gatherer?.perBuilding) return { value: node.rate / gatherer.perBuilding, icon: building, label: `${building.name} collecting ${node.item.name}` };
 	return { value: node.rate, icon: node.item, label: `${node.item.name} per minute` };
 }
@@ -60,6 +60,8 @@ function setNodeAmount(node, amount) {
 	const ratio = amount / current;
 	state.per.value = state.per.value * ratio;
 	state.factor.value = state.factor.value * ratio;
+	// Every product on the line scales together, keeping their proportions
+	state.extraProducts.value = state.extraProducts.value.map(extra => ({ ...extra, per: extra.per * ratio }));
 }
 
 function FlowTarget({ node }) {
@@ -67,9 +69,16 @@ function FlowTarget({ node }) {
 		<div class="flow-target is-empty">Click a building in the graph to set how many of it you want to use.</div>
 	);
 	
-	const { value, icon, label } = nodeAmount(node);
+	const { value, icon, label, veinsOf } = nodeAmount(node);
+	const placed = veinsOf? (state.miners.value[veinsOf.id] || []) : [];
+	const have = placed.reduce((sum, count) => sum + count, 0);
+	const setPlaced = text => {
+		const counts = text.split(/[^0-9.]+/).map(Number).filter(count => count > 0);
+		state.miners.value = { ...state.miners.value, [veinsOf.id]: counts };
+	};
+
 	return (
-		<label class="flow-target">
+		<div class="flow-target">
 			<span class="text">Use</span>
 			<input
 				type="number"
@@ -81,14 +90,32 @@ function FlowTarget({ node }) {
 			<span class="text">&times;</span>
 			{icon && <Item item={icon}/>}
 			<span class="text">{label}</span>
+			{veinsOf && (
+				<label class="placed" title="The veins under each mining machine you have placed, separated by commas. Each one gets its own card.">
+					<span class="text">Veins under each of your miners</span>
+					<input
+						key={veinsOf.id}
+						type="text"
+						inputMode="numeric"
+						placeholder="e.g. 6, 9, 7, 6"
+						defaultValue={placed.join(', ')}
+						onInput={event => setPlaced(event.currentTarget.value)}
+					/>
+					{have > 0 && (
+						<span class={classNames('text', { 'is-short': have < value - 0.001 })}>
+							{have < value - 0.001? `${have} veins, ${formatNumber(value - have)} short` : `${have} veins, enough`}
+						</span>
+					)}
+				</label>
+			)}
 			<button type="button" class="clear" onClick={() => selectedKey.value = null} title="Deselect">&times;</button>
-		</label>
+		</div>
 	);
 }
 
-function FlowNode({ node, isFinal }) {
-	const style = { left: node.x, top: node.y, width: Metrics.width, height: node.height };
-	const isSelected = selectedKey.value === node.key;
+function FlowNode({ node, isFinal, exact }) {
+	const style = { left: node.x, top: node.y, width: node.width, height: node.height };
+	const isSelected = selectedKey.value === node.key || (node.unitOf && selectedKey.value === node.unitOf);
 
 	if(node.kind === 'splitter')
 	{
@@ -101,21 +128,22 @@ function FlowNode({ node, isFinal }) {
 		
 		return (
 			<div class={classNames('flow-node is-splitter', { 'is-selected': isSelected })} data-key={node.key} style={style}>
-				<div class="flow-head" title={hint}>
+				<div class="flow-head" title={node.merge? `Splitter used as a merger: ${node.item.name} from ${node.inputs.length} belts onto one.` : `Splitter: ${node.item.name}. ${hint}`}>
 					<Item id={2020 /* Splitter */}/>
-					<div class="flow-title">
-						<span class="name">Splitter</span>
-						<span class="making">
-							{node.item.name} {isEven? 'split evenly' : 'split'} {ratio? ratio.join(' : ') : rates.map(rate => `${Math.round(rate / node.rate * 100)}%`).join(' : ')}
-						</span>
-					</div>
+					<Item item={node.item}/>
+					<span class="ratio">
+						{node.merge? 'merge' : ratio? ratio.join(' : ') : rates.map(rate => `${Math.round(rate / node.rate * 100)}%`).join(' : ')}
+					</span>
 				</div>
 				<ul class="flow-inputs">
-					<li><Item item={node.item}/><Rate rate={node.rate}/></li>
+					{node.merge?
+						node.inputs.map(link => <li key={link.key}><Rate rate={link.rate}/></li>) :
+						<li><Rate rate={node.rate}/></li>
+					}
 				</ul>
 				<ul class="flow-outputs">
 					{node.outputs.map(output =>
-						<li key={output.to}><Rate rate={output.rate}/><Item item={node.item}/></li>
+						<li key={output.step || output.to}><Rate rate={output.rate}/></li>
 					)}
 				</ul>
 			</div>
@@ -135,14 +163,27 @@ function FlowNode({ node, isFinal }) {
 						<span class="name">
 							{gatherer.perBuilding && <><span class="count">{formatNumber(node.rate / gatherer.perBuilding)}&times;</span> </>}
 							{building.name}
+							{node.unitCount > 1 && <span class="unit-index"> {node.unitIndex}/{node.unitCount}</span>}
 						</span>
 						<span class="making">
-							{gatherer.perVein?
+							{node.veins?
+								`mining ${node.item.name} from ${formatNumber(node.veins)} veins` :
+							gatherer.perVein?
 								`mining ${node.item.name} from ${formatNumber(node.rate / gatherer.perVein)} veins` :
+							node.item.id === 1007 && gatherer.perBuilding?
+								`collecting ${node.item.name}, ${Math.round(node.rate / gatherer.perBuilding * 100)}% of one seep` :
+							node.item.id === 1007?
+								`collecting ${node.item.name} (enter your seep rate above)` :
 								`collecting ${node.item.name}`
 							}
 						</span>
 					</div>
+					{node.veins > 0 && (
+						<span
+							class={classNames('load', { 'is-full': Math.round(node.load * 100) === 100, 'is-over': node.load > 1.0005 })}
+							title={node.load > 1.0005? 'Your miners do not cover enough veins for this line' : `The line takes ${Math.round(node.load * 100)}% of what these veins give`}
+						>{Math.round(node.load * 100)}%</span>
+					)}
 				</div>
 				<ul class="flow-outputs">
 					<li><Rate rate={node.rate}/><Item item={node.item}/></li>
@@ -169,20 +210,36 @@ function FlowNode({ node, isFinal }) {
 	);
 
 	const building = Items.find(item => item.id === node.building);
-	const needed = Math.ceil(+node.facilities.toFixed(6));
+	const needed = wholeBuildings(node.facilities);
+
+	// Exact layouts: this card is a single building, with the sorters on each of its inputs and outputs
+	// and how hard it is working when that is less than flat out
+	const sorter = exact? bestSorter() : null;
+	const sorters = exact? sorterPlan(node, sorter) : null;
+	const load = exact? Math.round(Math.min(1, node.facilities) * 100) : 100;
+	const sorterChip = count => sorters && (
+		<span class="sorters" title={`${count}× ${sorter.item.name}`}>
+			<Item item={sorter.item}/>{count}
+		</span>
+	);
 
 	return (
-		<div class={classNames('flow-node is-recipe', { 'is-final': isFinal, 'is-selected': isSelected })} data-key={node.key} style={style}>
+		<div class={classNames('flow-node is-recipe', { 'is-final': isFinal, 'is-selected': isSelected, 'is-exact': exact })} data-key={node.key} style={style}>
 			<div class="flow-head" title={`${+node.facilities.toFixed(6)}× ${building?.name || ''}, build ${needed}`}>
 				{building && <Item item={building}/>}
 				<div class="flow-title">
-					<span class="name"><span class="count">{formatNumber(node.facilities)}&times;</span> {building?.name}</span>
+					<span class="name">
+						{!exact && <><span class="count">{formatNumber(node.facilities)}&times;</span> </>}
+						{building?.name}
+						{exact && node.unitCount > 1 && <span class="unit-index"> {node.unitIndex}/{node.unitCount}</span>}
+					</span>
 					<span class="making">making {recipeName(node.recipe)}</span>
 				</div>
+				{exact && <span class={classNames('load', { 'is-full': load >= 100 })} title={`Running at ${load}% of full speed`}>{load}%</span>}
 			</div>
 			<ul class="flow-inputs">
 				{node.inputs.map(link =>
-					<li key={link.key}><Item id={link.item}/><Rate rate={link.rate}/></li>
+					<li key={link.key}><Item id={link.item}/><Rate rate={link.rate}/>{sorterChip(sorters?.inputs.get(link.key))}</li>
 				)}
 				{node.locked.map(id =>
 					<li key={id} class="is-locked"><Item id={id}/><span class="rate">locked</span></li>
@@ -190,7 +247,7 @@ function FlowNode({ node, isFinal }) {
 			</ul>
 			<ul class="flow-outputs">
 				{node.outputs.map(output =>
-					<li key={output.item}><Rate rate={output.rate}/><Item id={output.item}/></li>
+					<li key={output.item}>{sorterChip(sorters?.outputs.get(output.item))}<Rate rate={output.rate}/><Item id={output.item}/></li>
 				)}
 			</ul>
 		</div>
@@ -198,12 +255,15 @@ function FlowNode({ node, isFinal }) {
 }
 
 
-export default function FlowGraph({ solve, throughput }) {
-	const flow = buildFlow(solve, throughput);
-	const moved = movedCards.value.recipe === solve.recipe? movedCards.value.offsets : null;
-	const size = layoutFlow(flow, moved);
+export default function FlowGraph({ solve, products }) {
+	const layout = Layouts.some(([name]) => name === state.graphLayout.value)? state.graphLayout.value : 'default';
+	const flow = buildFlow(products, { exact: layout === 'exact' });
+	const moved = movedCards.value.recipe === solve.recipe && movedCards.value.layout === layout? movedCards.value.offsets : null;
+	const size = layoutFlow(flow, moved, layout);
 	const latestRecipe = useRef(solve.recipe);
 	latestRecipe.current = solve.recipe;
+	const latestLayout = useRef(layout);
+	latestLayout.current = layout;
 
 	const referenceRoot = useRef(null);
 	const referencePan = useRef(null);
@@ -258,7 +318,7 @@ export default function FlowGraph({ solve, throughput }) {
 	}
 
 	// Fit again whenever the shape of the graph changes, but not when only the amounts do
-	useEffect(fit, [solve, size.width, size.height]);
+	useEffect(fit, [solve, products.length, layout, size.width, size.height]);
 
 	useEffect(() => {
 		const root = referenceRoot.current;
@@ -291,7 +351,7 @@ export default function FlowGraph({ solve, throughput }) {
 		}
 
 		function onPointerDown(event) {
-			if(event.button !== 0 || event.target.closest('button')) return;
+			if(event.button !== 0 || event.target.closest('button, select, label')) return;
 			last = { x: event.clientX, y: event.clientY };
 			travelled = 0;
 			draggedCard = event.target.closest('.flow-node')?.dataset.key || null;
@@ -306,10 +366,11 @@ export default function FlowGraph({ solve, throughput }) {
 			{
 				// Dragging a card moves just that card, in graph units
 				const recipe = latestRecipe.current;
-				const offsets = new Map(movedCards.value.recipe === recipe? movedCards.value.offsets : []);
+				const layout = latestLayout.current;
+				const offsets = new Map(movedCards.value.recipe === recipe && movedCards.value.layout === layout? movedCards.value.offsets : []);
 				const offset = offsets.get(draggedCard) || { x: 0, y: 0 };
 				offsets.set(draggedCard, { x: offset.x + dx / view.current.z, y: offset.y + dy / view.current.z });
-				movedCards.value = { recipe, offsets };
+				movedCards.value = { recipe, layout, offsets };
 			}
 			else
 			{
@@ -354,35 +415,51 @@ export default function FlowGraph({ solve, throughput }) {
 		};
 	}, []);
 
-	const selected = flow.nodes.find(node => node.key === selectedKey.value);
+	const selected = flow.nodes.find(node => node.key === selectedKey.value) || flow.nodes.find(node => node.unitOf === selectedKey.value);
 	
+	// Belts into the selected card (or any building of the selected step) and out of it get their own colours
+	const picked = new Set(flow.nodes.filter(node => selectedKey.value && (node.key === selectedKey.value || node.unitOf === selectedKey.value)).map(node => node.key));
+	const linkClass = link => picked.has(link.to)? 'is-in' : picked.has(link.from)? 'is-out' : undefined;
+
 	return (
 		<>
 		<FlowTarget node={selected}/>
 		<div class="flow-graph" ref={referenceRoot}>
 			<div class="flow-pan" ref={referencePan} style={{ width: size.width, height: size.height }}>
-				<svg class="flow-links" width={size.width} height={size.height} viewBox={`0 0 ${size.width} ${size.height}`}>
-					{flow.links.map(link =>
-						<path key={link.key} d={link.path}/>
+				<svg class={classNames('flow-links', { 'has-selection': picked.size > 0 })} width={size.width} height={size.height} viewBox={`0 0 ${size.width} ${size.height}`}>
+					{/* The selected card's belts are drawn last, so they lie on top of the rest */}
+					{flow.links.slice().sort((a, b) => !!linkClass(a) - !!linkClass(b)).map(link =>
+						<path key={link.key} class={linkClass(link)} d={link.path}/>
 					)}
 					{flow.links.map(link =>
-						<circle key={link.key} cx={link.x1} cy={link.y1} r="4"/>
+						<circle key={link.key} class={linkClass(link)} cx={link.x1} cy={link.y1} r="4"/>
 					)}
 					{flow.links.map(link =>
-						<circle key={link.key} cx={link.x2} cy={link.y2} r="4"/>
+						<circle key={link.key} class={linkClass(link)} cx={link.x2} cy={link.y2} r="4"/>
 					)}
 				</svg>
+				{size.stages.map(stage =>
+					<div key={stage.label} class="flow-stage" style={{ left: stage.x, width: stage.width }}>{stage.label}</div>
+				)}
 				{flow.nodes.map(node =>
-					<FlowNode key={node.key} node={node} isFinal={node === flow.root}/>
+					<FlowNode key={node.key} node={node} isFinal={flow.roots.has(node)} exact={size.exact}/>
 				)}
 			</div>
+			<label class="flow-layout">
+				Layout
+				<select onInput={event => state.graphLayout.value = event.currentTarget.value}>
+					{Layouts.map(([name, label]) =>
+						<option key={name} value={name} selected={name === layout}>{label}</option>
+					)}
+				</select>
+			</label>
 			<div class="flow-controls">
 				<button type="button" onClick={() => zoomCentre(-1)} title="Zoom out">-</button>
 				<output ref={referenceZoom}>100%</output>
 				<button type="button" onClick={() => zoomCentre(1)} title="Zoom in">+</button>
 				<button type="button" onClick={fit} title="Fit the whole graph on screen">Fit</button>
 				{moved?.size > 0 &&
-					<button type="button" onClick={() => movedCards.value = { recipe: null, offsets: new Map() }} title="Put the cards back where they were">Reset layout</button>
+					<button type="button" onClick={() => movedCards.value = { recipe: null, layout: null, offsets: new Map() }} title="Put the cards back where they were">Reset layout</button>
 				}
 			</div>
 		</div>

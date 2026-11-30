@@ -36,7 +36,12 @@ const OrbitItems = new Set([1120, 1121]); // Hydrogen, Deuterium
 export function buildingForResource(item) {
 	if(VeinItems.has(item.id)) return { building: 2301 /* Mining Machine */, perVein: 30 };
 	if(PumpItems.has(item.id)) return { building: 2306 /* Water Pump */, perBuilding: 50 };
-	if(item.id === 1007) return { building: 2307 /* Oil Extractor */ };
+	if(item.id === 1007)
+	{
+		// Every seep is different, so one extractor's yield is only known once the seep's rate is filled in
+		const perSecond = state.oilSeepRate.value;
+		return perSecond > 0? { building: 2307 /* Oil Extractor */, perBuilding: perSecond * 60 } : { building: 2307 };
+	}
 	if(OrbitItems.has(item.id)) return { building: 2105 /* Orbital Collector */ };
 	return null; // Gathered by hand or dropped by enemies
 }
@@ -60,19 +65,34 @@ export function bestSorter() {
 // Sorters for one production step: every building needs enough of them on each input and each output
 // to keep up with that building running flat out
 export function sortersForNode(node, sorter) {
-	if(node.kind !== 'recipe' || !(node.facilities > 0)) return 0;
-	const buildings = Math.ceil(+node.facilities.toFixed(6));
+	const plan = sorterPlan(node, sorter);
+	return plan? plan.total : 0;
+}
+
+// The same, broken down: how many sorters sit on each input and output across all of the step's buildings
+export function sorterPlan(node, sorter) {
+	if(node.kind !== 'recipe' || !(node.facilities > 0)) return null;
+	const buildings = wholeBuildings(node.facilities);
 	const perBuilding = rate => Math.max(1, Math.ceil(+(rate / node.facilities / sorter.perMinute).toFixed(6)));
-	
-	let each = node.locked.length;
-	for(const link of node.inputs) each += perBuilding(link.rate);
-	for(const output of node.outputs) each += perBuilding(output.rate);
-	return buildings * each;
+
+	const inputs = new Map(node.inputs.map(link => [link.key, perBuilding(link.rate) * buildings]));
+	const outputs = new Map(node.outputs.map(output => [output.item, perBuilding(output.rate) * buildings]));
+	let total = node.locked.length * buildings;
+	for(const count of inputs.values()) total += count;
+	for(const count of outputs.values()) total += count;
+	return { buildings, inputs, outputs, total };
+}
+
+// Whole buildings needed for a step: 0.33 of a smelter still means building one
+export function wholeBuildings(amount) {
+	return Math.ceil(+amount.toFixed(6));
 }
 
 
 // Mirrors the maths of <SolveTree> in components/solver.jsx
-export function buildFlow(root, throughput) {
+// `products` is a list of { solve, throughput }: the solved tree of each product and how much of it to make a minute.
+// With `exact`, every step is drawn as its individual buildings
+export function buildFlow(products, { exact = false } = {}) {
 	const nodes = new Map();
 	const links = new Map();
 
@@ -167,23 +187,86 @@ export function buildFlow(root, throughput) {
 		});
 	}
 
-	walk(root, throughput, null, null, []);
+	for(const { solve, throughput } of products) walk(solve, throughput, null, null, []);
 
-	addSplitters(nodes, links);
+	expandDirect(nodes, links, exact);
 	
-	const flow = { nodes: Array.from(nodes.values()), links: Array.from(links.values()), root: nodes.get(`recipe:${root.recipe?.id}`) };
+	const flow = {
+		nodes: Array.from(nodes.values()),
+		links: Array.from(links.values()),
+		roots: new Set(), // The products' own cards
+	};
+	const rootKeys = new Set(products.map(({ solve }) => `recipe:${solve.recipe?.id}`));
+	for(const node of flow.nodes) if(rootKeys.has(node.unitOf || node.key)) flow.roots.add(node);
 	for(const link of flow.links) nodes.get(link.to).inputs.push(link);
 	return flow;
 }
 
 
 
-// Wherever one output feeds several consumers, put splitters in between.
-// A splitter has four ports, so one belt in leaves three out; more consumers than that chain a second splitter
-// off the third output, and so on.
-const SplitterOutputs = 3;
+// Individual cards: one per building in the exact layout, and one per mining machine that was filled in as
+// placed (state.miners). They are joined by plain lines, with no splitters: where and how belts are split and
+// joined is left to whoever builds it. What each building makes is handed to the
+// buildings that need it in order, so the first smelters feed the first assemblers and no card gets more lines
+// than it has to. A mining machine is asked for its share by veins; `load` over 1 means too few veins
+function expandDirect(nodes, links, exact) {
+	const unitsOf = new Map(); // key of a step → the cards that stand for it
 
-function addSplitters(nodes, links) {
+	for(const step of Array.from(nodes.values()))
+	{
+		let units = null;
+
+		if(step.kind === 'recipe' && exact && wholeBuildings(step.facilities) > 1)
+		{
+			const count = wholeBuildings(step.facilities);
+			units = Array.from({ length: count }, (_, index) => {
+				const facilities = index < count - 1? 1 : step.facilities - (count - 1);
+				const share = facilities / step.facilities;
+				return {
+					...step,
+					key: `${step.key}#${index + 1}`,
+					facilities,
+					share,
+					inputs: [],
+					outputs: step.outputs.map(output => ({ ...output, rate: output.rate * share })),
+					unitOf: step.key,
+					unitIndex: index + 1,
+					unitCount: count,
+					stepFacilities: step.facilities,
+				};
+			});
+		}
+
+		else if(step.kind === 'source')
+		{
+			const gatherer = buildingForResource(step.item);
+			const placed = (state.miners.value[step.item.id] || []).filter(veins => veins > 0);
+			if(gatherer?.perVein && placed.length)
+			{
+				const veins = placed.reduce((sum, count) => sum + count, 0);
+				const load = step.rate / (veins * gatherer.perVein);
+				units = placed.map((count, index) => ({
+					...step,
+					key: placed.length > 1? `${step.key}#${index + 1}` : step.key,
+					rate: step.rate * count / veins,
+					share: count / veins,
+					veins: count,
+					load,
+					stepRate: step.rate,
+					...(placed.length > 1? { unitOf: step.key, unitIndex: index + 1, unitCount: placed.length } : {}),
+				}));
+			}
+		}
+
+		if(units)
+		{
+			nodes.delete(step.key);
+			for(const unit of units) nodes.set(unit.key, unit);
+		}
+		unitsOf.set(step.key, units || [step]);
+	}
+
+	// Hand out every item a step makes to the steps that take it
 	const groups = new Map();
 	for(const link of links.values())
 	{
@@ -191,36 +274,31 @@ function addSplitters(nodes, links) {
 		if(!groups.has(key)) groups.set(key, []);
 		groups.get(key).push(link);
 	}
-	
-	for(const [groupKey, group] of groups)
+	links.clear();
+
+	for(const group of groups.values())
 	{
-		if(group.length < 2) continue;
-		
-		const item = Items.find(item => item.id === group[0].item);
-		const from = group[0].from;
-		for(const link of group) links.delete(link.key);
-		
-		// Biggest consumers first, so the chain hands on ever smaller amounts
-		let remaining = group.slice().sort((a, b) => b.rate - a.rate);
-		let source = from;
-		for(let index = 1; remaining.length; ++index)
+		const made = group.reduce((sum, link) => sum + link.rate, 0);
+		const supply = unitsOf.get(group[0].from).map(unit => ({ key: unit.key, left: made * (unit.share ?? 1) }));
+		const demand = group.flatMap(link => unitsOf.get(link.to).map(unit => ({ key: unit.key, left: link.rate * (unit.share ?? 1) })));
+		const item = group[0].item;
+		const tiny = made * 1e-6;
+
+		let giving = 0, taking = 0;
+		while(giving < supply.length && taking < demand.length)
 		{
-			const key = `splitter:${groupKey}:${index}`;
-			const rate = remaining.reduce((sum, link) => sum + link.rate, 0);
-			const direct = remaining.length > SplitterOutputs? remaining.slice(0, SplitterOutputs - 1) : remaining;
-			remaining = remaining.slice(direct.length);
-			
-			const outputs = direct.map(link => ({ item: item.id, rate: link.rate, to: link.to }));
-			if(remaining.length) outputs.push({ item: item.id, rate: remaining.reduce((sum, link) => sum + link.rate, 0), to: `splitter:${groupKey}:${index + 1}` });
-			
-			nodes.set(key, { key, kind: 'splitter', item, rate, outputs, inputs: [], locked: [] });
-			links.set(`${source}>${key}`, { key: `${source}>${key}`, from: source, to: key, item: item.id, rate });
-			for(const link of direct)
+			const from = supply[giving], to = demand[taking];
+			const rate = Math.min(from.left, to.left);
+			if(rate > tiny)
 			{
-				const out = `${key}>${link.to}`;
-				links.set(out, { key: out, from: key, to: link.to, item: item.id, rate: link.rate });
+				const key = `${from.key}>${to.key}>${item}`;
+				if(!links.has(key)) links.set(key, { key, from: from.key, to: to.key, item, rate: 0 });
+				links.get(key).rate += rate;
 			}
-			source = key;
+			from.left -= rate;
+			to.left -= rate;
+			if(from.left <= tiny) ++giving;
+			if(to.left <= tiny) ++taking;
 		}
 	}
 }
@@ -251,18 +329,76 @@ export const Metrics = {
 	margin: 60,
 };
 
-function nodeHeight(node) {
-	const rows = node.kind === 'source'? 1 : Math.max(node.inputs.length + node.locked.length, node.outputs.length, 1);
-	return Metrics.header + rows * Metrics.row + Metrics.padding;
+// Splitters get a much smaller card than buildings do
+const SplitterMetrics = { width: 136, header: 30, row: 22, padding: 6 };
+
+function measureNode(node, exact) {
+	const metrics = node.kind === 'splitter'? SplitterMetrics : Metrics;
+	// A splitter shows what comes in as one row, however many buildings send it
+	const rows = node.kind === 'source'? 1 : node.kind === 'splitter'? Math.max(node.outputs.length, 1) : Math.max(node.inputs.length + node.locked.length, node.outputs.length, 1);
+	node.width = metrics.width;
+	node.header = metrics.header;
+	node.row = metrics.row;
+	node.height = metrics.header + rows * metrics.row + metrics.padding;
+
 }
 
-// Positions every node and link, returns the size of the whole graph.
-// `offsets` maps node keys to { x, y } nudges for cards that were dragged by hand
-export function layoutFlow(flow, offsets) {
-	const { nodes, links, root } = flow;
-	const byKey = new Map(nodes.map(node => [node.key, node]));
+export const Layouts = [
+	['default', 'Default'],
+	['stages', 'Stages'],
+	['prerequisites', 'N stages'],
+	['exact', 'N stages, exact buildings'],
+];
 
-	// Columns: the final product goes last, everything else as far from it as its longest chain
+const StageGap = 300; // Room between stages for the splitters that sit there
+
+// Stages layout: which of the four fixed stages a card belongs to; splitters belong to none
+function fixedStages(nodes, byKey, isFinal) {
+	const stageOf = node => {
+		if(node.kind === 'source') return 'gather';
+		if(node.kind !== 'recipe') return null;
+		if(isFinal(node)) return 'final';
+		if(node.recipe.type === 'SMELT') return 'smelt';
+		return 'make';
+	};
+	return { stageOf, labels: new Map([['gather', 'Gathering'], ['smelt', 'Smelting'], ['make', 'Components'], ['final', 'Final product']]) };
+}
+
+// N stages layout: after gathering and smelting, a card's stage is one more than the latest stage
+// any of its ingredients is made in. Things made straight from ingots and raw resources are stage 1,
+// things needing a stage 1 part are stage 2, and so on up to the final product
+function prerequisiteStages(nodes, byKey, isFinal) {
+	const depths = new Map();
+
+	function depth(node, path = []) {
+		if(node.kind === 'splitter') return depth(byKey.get(node.producer), path);
+		if(node.kind === 'source' || node.recipe.type === 'SMELT') return 0;
+		if(depths.has(node)) return depths.get(node);
+		if(path.includes(node)) return 0;
+
+		let deepest = 0;
+		for(const link of node.inputs) deepest = Math.max(deepest, depth(byKey.get(link.from), [...path, node]));
+		depths.set(node, deepest + 1);
+		return deepest + 1;
+	}
+
+	const stageOf = node => {
+		if(node.kind === 'source') return 'gather';
+		if(node.kind !== 'recipe') return null;
+		if(isFinal(node)) return 'final';
+		if(node.recipe.type === 'SMELT') return 'smelt';
+		return depth(node);
+	};
+
+	const last = Math.max(0, ...nodes.filter(node => typeof stageOf(node) === 'number').map(depth));
+	const labels = new Map([['gather', 'Gathering'], ['smelt', 'Smelting']]);
+	for(let stage = 1; stage <= last; ++stage) labels.set(stage, `Stage ${stage}`);
+	labels.set('final', 'Final product');
+	return { stageOf, labels };
+}
+
+// Default layout: the final product goes last, everything else as far from it as its longest chain
+function columnsByChain(nodes, links, byKey) {
 	for(const node of nodes) node.layer = 0;
 	for(let pass = 0; pass < nodes.length; ++pass)
 	{
@@ -275,24 +411,90 @@ export function layoutFlow(flow, offsets) {
 		if(!changed) break;
 	}
 	const layers = Math.max(...nodes.map(node => node.layer)) + 1;
-	const columns = Array.from({ length: layers }, () => []);
+	const columns = Array.from({ length: layers }, (_, index) => ({
+		nodes: [],
+		x: Metrics.margin + index * (Metrics.width + Metrics.columnGap),
+		width: Metrics.width,
+	}));
 	for(const node of nodes)
 	{
 		// Everything that is gathered lines up in the first column, however short its chain is
 		if(node.kind === 'source') node.layer = layers - 1;
-		node.column = layers - 1 - node.layer;
-		node.height = nodeHeight(node);
-		columns[node.column].push(node);
+		columns[layers - 1 - node.layer].nodes.push(node);
+	}
+	return { columns, stages: [], width: Metrics.margin * 2 + layers * Metrics.width + (layers - 1) * Metrics.columnGap };
+}
+
+// One column per stage, in the order of `labels`. Splitters go in the space after the stage whose output
+// they split; splitters chained one into the next sit side by side there, so their links keep moving forward
+function columnsByStage(nodes, byKey, { stageOf, labels }) {
+	const present = Array.from(labels.keys()).filter(stage => nodes.some(node => stageOf(node) === stage));
+	const splitters = new Map(present.map(stage => [stage, []])); // stage → its splitters, by place in the chain
+	const stageNodes = new Map(present.map(stage => [stage, []]));
+
+	for(const node of nodes)
+	{
+		const stage = stageOf(node);
+		if(stage) stageNodes.get(stage).push(node);
+		else
+		{
+			const chains = splitters.get(stageOf(byKey.get(node.producer)));
+			(chains[node.chain - 1] ||= []).push(node);
+		}
 	}
 
+	const SplitterGap = (StageGap - SplitterMetrics.width) / 2; // Space either side of a splitter
+	const columns = [];
+	const stages = [];
+	let x = Metrics.margin;
+
+	present.forEach((stage, index) => {
+		columns.push({ nodes: stageNodes.get(stage), x, width: Metrics.width });
+		stages.push({ label: labels.get(stage), x, width: Metrics.width });
+		x += Metrics.width;
+
+		const chains = splitters.get(stage);
+		const isLast = index === present.length - 1;
+		if(!chains.length && isLast) return;
+
+		x += SplitterGap;
+		for(let chain = 0; chain < chains.length; ++chain)
+		{
+			if(chains[chain]?.length) columns.push({ nodes: chains[chain], x, width: SplitterMetrics.width });
+			x += SplitterMetrics.width + SplitterGap;
+		}
+		if(!chains.length) x += SplitterMetrics.width + SplitterGap; // Keep the usual space between stages
+	});
+
+	return { columns, stages, width: x + Metrics.margin };
+}
+
+// Positions every node and link, returns the size of the whole graph.
+// `offsets` maps node keys to { x, y } nudges for cards that were dragged by hand
+export function layoutFlow(flow, offsets, layout = 'default') {
+	const { nodes, links, roots } = flow;
+
+	// A product goes in the last stage, unless another product is made from it: then it stays in line
+	const feeding = new Set(links.map(link => link.from));
+	const isFinal = node => roots.has(node) && !feeding.has(node.key);
+	const byKey = new Map(nodes.map(node => [node.key, node]));
+
+	const exact = layout === 'exact';
+	for(const node of nodes) measureNode(node, exact);
+	const { columns, stages, width } =
+		layout === 'stages'? columnsByStage(nodes, byKey, fixedStages(nodes, byKey, isFinal)) :
+		layout === 'prerequisites' || exact? columnsByStage(nodes, byKey, prerequisiteStages(nodes, byKey, isFinal)) :
+		columnsByChain(nodes, links, byKey);
+	const top = Metrics.margin + (stages.length? 30 : 0);
+
 	function stack() {
-		const heights = columns.map(column => column.reduce((sum, node) => sum + node.height, 0) + (column.length - 1) * Metrics.rowGap);
+		const heights = columns.map(column => column.nodes.reduce((sum, node) => sum + node.height, 0) + (column.nodes.length - 1) * Metrics.rowGap);
 		const tallest = Math.max(...heights);
 		columns.forEach((column, index) => {
-			let y = Metrics.margin + (tallest - heights[index]) / 2;
-			for(const node of column)
+			let y = top + (tallest - heights[index]) / 2;
+			for(const node of column.nodes)
 			{
-				node.x = Metrics.margin + index * (Metrics.width + Metrics.columnGap);
+				node.x = column.x + (column.width - node.width) / 2;
 				node.y = y;
 				y += node.height + Metrics.rowGap;
 			}
@@ -309,18 +511,74 @@ export function layoutFlow(flow, offsets) {
 		neighbours.get(byKey.get(link.to)).push(byKey.get(link.from));
 	}
 	stack();
-	for(let sweep = 0; sweep < 6; ++sweep)
-	{
-		const order = sweep % 2? columns : columns.slice().reverse();
-		for(const column of order)
+
+	// `family` puts cards that lean on the same raw resources next to each other, see below
+	function sweeps(family) {
+		for(let sweep = 0; sweep < 6; ++sweep)
 		{
-			const weights = new Map(column.map(node => {
-				const around = neighbours.get(node);
-				return [node, around.length? around.reduce((sum, other) => sum + centre(other), 0) / around.length : centre(node)];
-			}));
-			column.sort((a, b) => weights.get(a) - weights.get(b));
-			stack();
+			const order = sweep % 2? columns : columns.slice().reverse();
+			for(const { nodes: column } of order)
+			{
+				const weights = new Map(column.map(node => {
+					const around = neighbours.get(node);
+					return [node, around.length? around.reduce((sum, other) => sum + centre(other), 0) / around.length : centre(node)];
+				}));
+
+				// The buildings of one step stay together, in order
+				const steps = new Map();
+				for(const node of column)
+				{
+					const step = node.unitOf || node.key;
+					if(!steps.has(step)) steps.set(step, []);
+					steps.get(step).push(weights.get(node));
+				}
+				const stepWeight = node => {
+					const all = steps.get(node.unitOf || node.key);
+					return all.reduce((sum, weight) => sum + weight, 0) / all.length;
+				};
+
+				column.sort((a, b) =>
+					(family? family(a, b) : 0) ||
+					stepWeight(a) - stepWeight(b) ||
+					(a.unitIndex || 0) - (b.unitIndex || 0) ||
+					weights.get(a) - weights.get(b)
+				);
+				stack();
+			}
 		}
+	}
+	sweeps();
+
+	// Now that the gathered resources have found their order, group every other column by the resources its
+	// cards are made from: everything from the first resource alone, then what mixes it with later ones,
+	// then the second resource, and so on. Keeps, say, the copper smelter from splitting up the iron ones
+	const sources = nodes.filter(node => node.kind === 'source').sort((a, b) => centre(a) - centre(b));
+	if(sources.length > 1)
+	{
+		const made = new Map(nodes.map(node => [node, new Set(node.kind === 'source'? [sources.indexOf(node)] : [])]));
+		for(let pass = 0; pass < nodes.length; ++pass)
+		{
+			let changed = false;
+			for(const link of links)
+			{
+				const from = made.get(byKey.get(link.from)), to = made.get(byKey.get(link.to));
+				for(const source of from) if(!to.has(source)) { to.add(source); changed = true; }
+			}
+			if(!changed) break;
+		}
+		const families = new Map(nodes.map(node => [node, Array.from(made.get(node)).sort((a, b) => a - b)]));
+		sweeps((a, b) => {
+			const first = families.get(a), second = families.get(b);
+			if(a.kind === 'source' || b.kind === 'source') return a.kind === b.kind? first[0] - second[0] : 0;
+			for(let index = 0; index < Math.max(first.length, second.length); ++index)
+			{
+				// Running out of resources first means being made from fewer of them: those go first
+				if(first[index] === undefined) return -1;
+				if(second[index] === undefined) return 1;
+				if(first[index] !== second[index]) return first[index] - second[index];
+			}
+			return 0;
+		});
 	}
 	const tallest = stack();
 	
@@ -340,21 +598,24 @@ export function layoutFlow(flow, offsets) {
 		node.inputs.sort((a, b) => centre(byKey.get(a.from)) - centre(byKey.get(b.from)));
 		node.inputs.forEach((link, index) => {
 			link.x2 = node.x;
-			link.y2 = node.y + Metrics.header + index * Metrics.row + Metrics.row / 2;
+			link.y2 = node.y + node.header + index * node.row + node.row / 2;
 		});
 	}
 	for(const link of links)
 	{
 		const from = byKey.get(link.from);
-		const index = from.kind === 'source'? 0 : Math.max(0, from.outputs.findIndex(output => output.item === link.item && (!output.to || output.to === link.to)));
-		link.x1 = from.x + Metrics.width;
-		link.y1 = from.y + Metrics.header + index * Metrics.row + Metrics.row / 2;
+		const to = byKey.get(link.to);
+		const index = from.kind === 'source'? 0 : Math.max(0, from.outputs.findIndex(output => output.item === link.item && (!output.to || output.to === link.to || output.step === (to.unitOf || to.key))));
+		link.x1 = from.x + from.width;
+		link.y1 = from.y + from.header + index * from.row + from.row / 2;
 		const bend = Math.max(50, (link.x2 - link.x1) / 2);
 		link.path = `M${link.x1},${link.y1} C${link.x1 + bend},${link.y1} ${link.x2 - bend},${link.y2} ${link.x2},${link.y2}`;
 	}
 
 	return {
-		width: Metrics.margin * 2 + layers * Metrics.width + (layers - 1) * Metrics.columnGap,
-		height: Metrics.margin * 2 + tallest,
+		width,
+		height: top + tallest + Metrics.margin,
+		stages,
+		exact,
 	};
 }

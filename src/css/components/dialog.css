@@ -154,6 +154,35 @@
 		cursor: var(--cursor-pointer);
 	}
 	
+	.recipe-grid .is-locked .recipe {
+		opacity: 0.35;
+	}
+	
+	.window.recipes .search {
+		display: block;
+		width: min(320px, 100%);
+		margin: 10px 0 0;
+		padding: 4px 12px;
+		color: inherit;
+		background-color: lch(0 0 0 / 0.3);
+		clip-path: polygon(0 6px, 6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
+	}
+	
+	.window.recipes .search::placeholder {
+		color: lch(100 0 0 / 0.5);
+	}
+	
+	.window.recipes .search:focus-visible {
+		outline: 1px solid var(--neon-cyan);
+		outline-offset: -1px;
+	}
+	
+	.window.recipes .note {
+		margin: 8px 12px 0;
+		font-size: 13px;
+		color: lch(100 0 0 / 0.6);
+	}
+	
 	.recipe-grid .is-selected::before {
 		position: absolute;
 		inset: 0;

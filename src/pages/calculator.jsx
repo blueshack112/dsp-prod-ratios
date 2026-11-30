@@ -1,3 +1,4 @@
+import ProductList from '../components/product-list.jsx';
 import ComboSelector from '../components/combo-selector.jsx';
 import Solver from '../components/solver.jsx';
 
@@ -9,6 +10,7 @@ export default function Calculator(props) {
 	
 	return (
 		<main class="page calculator">
+			<ProductList/>
 			<ComboSelector/>
 			<Solver/>
 			

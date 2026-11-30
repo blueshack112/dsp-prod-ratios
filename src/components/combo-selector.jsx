@@ -97,7 +97,8 @@ function onTimeScale(event) {
 function onPreferred(event) {
 	state.preferred[event.target.name].value = +event.target.value;
 	
-	recalculatePer();
+	// The rates asked for stay as they are; only the number of buildings they take changes
+	recalculateFactor();
 }
 
 function onProliferator(event) {
@@ -117,7 +118,7 @@ function recalculatePer() {
 	state.per.value = state.factor.value * recipePerMinute * modifier;
 }
 
-function recalculateFactor() {
+export function recalculateFactor() {
 	const recipe = state.recipe.value;
 	let recipePerMinute = recipe.resultCounts[0] * (60/recipe.timeSpend*60);
 	let modifier = 1.0;
@@ -167,23 +168,8 @@ export default function ComboSelector(props) {
 	}, [state.recipe.value, state.proliferator.value, setSelectorOpen]);
 	
 	
-	if(!state.recipe.value)
-	{
-		return (
-			<div class="combo-selector">
-				<div class="recipe-picker" onClick={onSelectRecipe}>
-					<div class="icon" data-icon="ui.select-recipe" title="Select a recipe"/>
-					<span class="hint">Please select a recipe</span>
-				</div>
-				<RecipeSelector
-					isOpen={isSelectorOpen}
-					onRecipe={onRecipe}
-					onDismiss={() => setSelectorOpen(false)}
-					selected={state.recipe.value}
-					/>
-			</div>
-		);
-	}
+	// The products themselves are chosen in <ProductList>; this is the settings that apply to all of them
+	if(!state.recipe.value) return null;
 	
 	const recipesUnlocked = state.recipesUnlockedSet.value; // useMemo(() => RecipesUnlocked(state.research.value, true), [state.research.value]);
 	const itemsUnlocked = state.itemsUnlockedSet.value; // useMemo(() => ItemsUnlocked(state.research.value, true), [state.research.value]);
@@ -244,38 +230,9 @@ export default function ComboSelector(props) {
 	
 	return (
 		<>
-			<div class="combo-selector">
-				<div class="recipe-picker" onClick={onSelectRecipe}>
-					<Recipe recipe={state.recipe.value}/>
-				</div>
-				
-				<label class="ratio">
-					<input
-						class="factor"
-						type="number"
-						value={state.factor.value}
-						min="0"
-						onInput={onFactor}
-						disabled={!state.recipe.value}
-					/><div class="steppers">
-						<button class="increment" onClick={onFactorInc}/>
-						<button class="decrement" onClick={onFactorDec}/>
-					</div> <span class="text">&times; {StringFromTypes.get(state.recipe.value.type)}</span>
-				</label>
-				
+			<div class="combo-selector is-settings">
 				<label class="specific">
-					<input
-						class="per"
-						type="number"
-						value={state.timeScale.value === 'minute'? state.per.value : state.per.value / 60}
-						min="0"
-						step={perStep}
-						onInput={onPer}
-						disabled={!state.recipe.value}
-					/><div class="steppers">
-						<button class="increment" onClick={onPerInc}/>
-						<button class="decrement" onClick={onPerDec}/>
-					</div> <span class="text">items <select
+					<span class="text">Rates <select
 						class="timescale"
 						onInput={onTimeScale}
 						disabled={!state.recipe.value}
@@ -284,6 +241,17 @@ export default function ComboSelector(props) {
 							<option value={scale} selected={scale === state.timeScale.value}>per {scale}</option>
 						)}
 					</select></span>
+				</label>
+				
+				<label class="seep" title="The rate the game shows on your oil seep. With it filled in, the Oil Extractor card shows how much of the seep a line uses, and you can click that card to plan for the whole seep.">
+					<span class="text">Oil seep <input
+						type="number"
+						min="0"
+						step="0.01"
+						placeholder="e.g. 2.79"
+						value={state.oilSeepRate.value || ''}
+						onInput={event => state.oilSeepRate.value = event.currentTarget.valueAsNumber > 0? event.currentTarget.valueAsNumber : 0}
+					/> per second</span>
 				</label>
 				
 				{hasProliferators && (
@@ -452,12 +420,6 @@ export default function ComboSelector(props) {
 				)}
 			</div>
 			
-			<RecipeSelector
-				isOpen={isSelectorOpen}
-				onRecipe={onRecipe}
-				onDismiss={() => setSelectorOpen(false)}
-				selected={state.recipe.value}
-			/>
 		</>
 	);
 }

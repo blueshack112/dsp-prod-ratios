@@ -21,6 +21,12 @@ const state = {
 	recipe: temporarySignal('recipe', null), // signal(null),
 	factor: temporarySignal('factor', 1), // signal(1),
 	per: temporarySignal('per', 60), // signal(60),
+
+	// Further products made on the same line as `recipe`, as { recipe, per } with per in items per minute
+	extraProducts: temporarySignal('extraProducts', [], {
+		restore: list => list.map(({ id, per }) => ({ recipe: Recipes.find(recipe => recipe.id === id), per })).filter(extra => extra.recipe),
+		persist: list => list.map(extra => ({ id: extra.recipe.id, per: extra.per })),
+	}),
 	timeScale: persistentSignal('timeScale', 'minute'),
 	
 	research: persistentSignal('research', [], {
@@ -63,6 +69,11 @@ const state = {
 	showMatrixEpoch: temporarySignal('showMatrixEpoch', false),
 	nativeScroll: temporarySignal('nativeScroll', false),
 	calculatorView: persistentSignal('calculatorView', 'list'), // 'list', 'graph' or 'totals'
+	// What one oil seep gives, in crude oil per second as the game shows it on the seep. 0 when not filled in
+	oilSeepRate: persistentSignal('oilSeepRate', 0),
+	// The mining machines actually placed for a resource: { [item id]: [veins under the first, the second, …] }
+	miners: persistentSignal('miners', {}),
+	graphLayout: persistentSignal('graphLayout', 'default'), // 'default', 'stages', 'prerequisites' or 'exact'
 	
 	recipesUnlocked: computed(() => RecipesUnlocked(state.research.value)),
 	itemsUnlocked: computed(() => ItemsUnlocked(state.research.value)),
