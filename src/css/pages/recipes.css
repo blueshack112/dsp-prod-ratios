@@ -1,0 +1,332 @@
+@layer pages {
+	main.explorer {
+		background-color: lch(14 6 260);
+		background-image: radial-gradient(
+			200% 120% at top center,
+			lch(24 12 255),
+			lch(10 5 260)
+		);
+		background-attachment: fixed;
+		padding: 30px 16px;
+	}
+
+	main.explorer .page-content {
+		max-width: 1440px;
+		margin: 0 auto;
+	}
+
+	main.explorer .page-content > * + * {
+		margin-top: 16px;
+	}
+
+	main.explorer .intro {
+		opacity: 0.8;
+	}
+
+	main.explorer button {
+		font: inherit;
+		color: inherit;
+		cursor: var(--cursor-pointer);
+	}
+
+	main.explorer .label {
+		display: block;
+		margin-bottom: 6px;
+		font-size: 13px;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		opacity: 0.7;
+	}
+
+
+	/* Filters */
+
+	.explorer-filters {
+		display: grid;
+		gap: 16px;
+		padding: 16px;
+		background: lch(100 0 0 / 0.05);
+		border: 1px solid lch(100 0 0 / 0.12);
+	}
+
+	.explorer-filters input[type="search"] {
+		width: 100%;
+		padding: 8px 10px;
+		color: inherit;
+		font: inherit;
+		background: lch(0 0 0 / 0.35);
+		border: 1px solid lch(100 0 0 / 0.25);
+	}
+
+	.explorer-filters input[type="search"]:focus-visible {
+		outline: 2px solid var(--neon-blue);
+		outline-offset: -1px;
+	}
+
+	main.explorer .chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	main.explorer .chip {
+		padding: 4px 12px;
+		background: lch(100 0 0 / 0.06);
+		border: 1px solid lch(100 0 0 / 0.25);
+		font-variant-numeric: tabular-nums;
+	}
+
+	main.explorer .chip:hover:not(:disabled) {
+		background: color-mix(in lch, var(--neon-purple) 20%, transparent);
+	}
+
+	main.explorer .chip.is-active {
+		color: var(--neon-yellow);
+		border-color: currentColor;
+		background: lch(97 79.89 103.3 / 0.1);
+	}
+
+	main.explorer .chip:disabled {
+		opacity: 0.35;
+		cursor: not-allowed;
+	}
+
+	main.explorer .chip-count {
+		margin-left: 4px;
+		font-size: 0.8em;
+		opacity: 0.6;
+	}
+
+	.explorer-filters .filter-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: 12px 24px;
+	}
+
+	.explorer-filters select {
+		color: inherit;
+		font: inherit;
+		border: 1px solid lch(100 0 0 / 0.25);
+	}
+
+	.explorer-filters .spoilers {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding-bottom: 4px;
+	}
+
+	main.explorer .clear {
+		margin-left: auto;
+		padding: 4px 12px;
+		background: none;
+		border: 1px solid lch(100 0 0 / 0.25);
+	}
+
+	main.explorer .clear:hover {
+		border-color: var(--neon-red);
+		color: var(--neon-red);
+	}
+
+
+	/* Focused item */
+
+	.explorer-focus {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px 16px;
+		padding: 10px 16px;
+		background: lch(20 12 255 / 0.95);
+		border: 1px solid var(--neon-yellow);
+		box-shadow: 0 0 12px lch(97 79.89 103.3 / 0.2);
+	}
+
+	.explorer-focus > .icon {
+		width: 48px;
+		aspect-ratio: 1;
+	}
+
+	.explorer-focus .focus-text {
+		display: grid;
+		flex: 1 1 200px;
+	}
+
+	.explorer-focus .focus-text b {
+		color: var(--neon-yellow);
+		font-size: 1.2em;
+	}
+
+	.explorer-focus .focus-text span {
+		opacity: 0.8;
+		font-size: 0.9em;
+	}
+
+	.explorer-focus .clear {
+		margin-left: 0;
+	}
+
+
+	/* Recipe list */
+
+	.explorer-summary {
+		font-size: 0.9em;
+		opacity: 0.7;
+	}
+
+	.explorer-list {
+		display: grid;
+		gap: 8px;
+		margin-top: 8px !important;
+	}
+
+	.explorer-recipe {
+		display: grid;
+		grid-template-columns: minmax(220px, 280px) 1fr auto;
+		grid-template-areas: "head flow action";
+		align-items: center;
+		gap: 10px 16px;
+		padding: 10px 14px;
+		background: lch(100 0 0 / 0.04);
+		border-left: 3px solid lch(100 0 0 / 0.15);
+	}
+
+	.explorer-recipe.is-producer {
+		border-left-color: var(--neon-green);
+	}
+
+	.explorer-recipe.is-locked {
+		opacity: 0.5;
+	}
+
+	@media (max-width: 720px) {
+		.explorer-recipe {
+			grid-template-columns: 1fr auto;
+			grid-template-areas:
+				"head action"
+				"flow flow";
+		}
+	}
+
+	.explorer-recipe .recipe-head {
+		grid-area: head;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-width: 0;
+	}
+	
+	.explorer-recipe .recipe-icon {
+		flex: none;
+		width: 52px;
+		aspect-ratio: 1;
+		filter: drop-shadow(0 2px 4px lch(0 0 0 / 0.5));
+	}
+	
+	.explorer-recipe .recipe-text {
+		display: grid;
+		min-width: 0;
+	}
+	
+	.explorer-recipe .recipe-name {
+		font-weight: 600;
+	}
+	
+	.explorer-recipe .recipe-meta {
+		font-size: 0.85em;
+		opacity: 0.65;
+	}
+
+	.explorer-recipe .recipe-flow {
+		grid-area: flow;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 10px;
+		min-width: 0;
+	}
+
+	.explorer-recipe .ingredients,
+	.explorer-recipe .products {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
+	.explorer-recipe .arrow {
+		font-size: 1.4em;
+		opacity: 0.6;
+	}
+
+	.explorer-item {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		max-width: 100%;
+		padding: 2px 8px 2px 2px;
+		background: lch(0 0 0 / 0.3);
+		border: 1px solid transparent;
+	}
+
+	.explorer-item:hover {
+		border-color: var(--neon-purple);
+	}
+
+	.explorer-item.is-focused {
+		border-color: var(--neon-yellow);
+		color: var(--neon-yellow);
+	}
+
+	.explorer-item .icon {
+		position: relative;
+		flex: none;
+		width: 36px;
+		aspect-ratio: 1;
+		padding: 2px;
+		background-origin: content-box;
+		background-clip: content-box;
+	}
+
+	.explorer-item .icon[data-count]::before {
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		content: attr(data-count);
+		color: var(--neon-blue);
+		font-weight: 600;
+		font-size: 13px;
+		line-height: 1;
+		font-stretch: 80%;
+		filter: drop-shadow(0 0 3px currentColor);
+	}
+
+	.explorer-item .name {
+		overflow: hidden;
+		font-size: 0.9em;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.explorer-recipe .to-calculator {
+		grid-area: action;
+		padding: 6px 12px;
+		background: none;
+		border: 1px solid var(--neon-blue);
+		color: var(--neon-blue);
+	}
+
+	.explorer-recipe .to-calculator:hover {
+		background: lch(87 21.33 249.3 / 0.15);
+	}
+
+	.explorer-empty {
+		padding: 30px;
+		text-align: center;
+		opacity: 0.7;
+	}
+}

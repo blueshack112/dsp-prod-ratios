@@ -24,6 +24,7 @@ import Intro from './pages/intro.jsx';
 import Calculator from './pages/calculator.jsx';
 import Research from './pages/research.jsx';
 import Reference from './pages/reference.jsx';
+import RecipeExplorer from './pages/recipes.jsx';
 import Settings from './pages/settings.jsx';
 import Tips from './pages/tips.jsx';
 import Community from './pages/community.jsx';
@@ -147,6 +148,7 @@ const RelativePaths = [
 	'/',
 	'/calculator',
 	'/research',
+	'/recipes',
 	'/reference',
 	'/community',
 	'/tips',
@@ -210,6 +212,13 @@ export function App(props) {
 						title="Research | DSP Ratios"
 						description="Research tree of Dyson Sphere Program, finetune the calculator to your current tech progress"
 						canonical="https://dsp-ratios.com/research"
+					/>
+					<ViewTransitionPage
+						path="/recipes"
+						element={<RecipeExplorer/>}
+						title="Recipe Explorer | DSP Ratios"
+						description="Browse and filter every Dyson Sphere Program recipe by ingredient count, facility and what each item is used in"
+						canonical="https://dsp-ratios.com/recipes"
 					/>
 					<ViewTransitionPage
 						path="/reference"
