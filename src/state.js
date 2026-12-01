@@ -67,6 +67,8 @@ const state = {
 	typesUsed: signal(new Set()),
 	showHiddenUpgrades: temporarySignal('showHiddenUpgrades', false),
 	showMatrixEpoch: temporarySignal('showMatrixEpoch', false),
+	// Hide building recipes not researched yet in the calculator's recipe picker
+	hideLockedBuildings: persistentSignal('hideLockedBuildings', false),
 	nativeScroll: temporarySignal('nativeScroll', false),
 	calculatorView: persistentSignal('calculatorView', 'list'), // 'list', 'graph' or 'totals'
 	// What one oil seep gives, in crude oil per second as the game shows it on the seep. 0 when not filled in

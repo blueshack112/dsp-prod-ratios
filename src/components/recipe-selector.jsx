@@ -27,6 +27,7 @@ export default function RecipeSelector(props) {
 	}, [isOpen]);
 	
 	const unlocked = useMemo(() => RecipesUnlocked(state.research.value, true), [state.research.value]);
+	const gridOf = recipe => parseInt(recipe.gridIndex.toString().at(0), 10);
 	
 	// What each recipe can be found by: its own name and the names of everything it makes,
 	// so "hydrogen" finds Plasma Refining
@@ -39,8 +40,11 @@ export default function RecipeSelector(props) {
 	const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 	const matches = useCallback(recipe => terms.every(term => searchText.get(recipe.id).includes(term)), [query]);
 	
+	const hideLockedBuildings = state.hideLockedBuildings.value;
+	const isHidden = recipe => hideLockedBuildings && gridOf(recipe) === 2 && !unlocked.has(recipe.id);
+	
 	const renderRecipeGrid = useCallback((grid, recipe) => {
-		if(!matches(recipe)) return null;
+		if(!matches(recipe) || isHidden(recipe)) return null;
 		let gridIndex = recipe.gridIndex.toString();
 		let X = parseInt(gridIndex.at(2) + gridIndex.at(3), 10);
 		let Y = parseInt(gridIndex.at(1), 10);
@@ -67,15 +71,15 @@ export default function RecipeSelector(props) {
 				<Recipe recipe={recipe} title={title}/>
 			</ListBoxOption>
 		);
-	}, [onRecipe, unlocked, matches]);
+	}, [onRecipe, unlocked, matches, hideLockedBuildings]);
 	
 	// Every recipe can be planned for; the ones research has not reached yet are dimmed rather than hidden
 	const recipes = Recipes;
-	const hasLocked = recipes.some(recipe => recipe.gridIndex && !unlocked.has(recipe.id));
+	const hasLocked = recipes.some(recipe => recipe.gridIndex && !unlocked.has(recipe.id) && !isHidden(recipe));
+	const hasLockedBuildings = recipes.some(recipe => recipe.gridIndex && gridOf(recipe) === 2 && !unlocked.has(recipe.id));
 	
 	// How many recipes match on each tab, so a search that only finds buildings says so on the Items tab too
-	const gridOf = recipe => parseInt(recipe.gridIndex.toString().at(0), 10);
-	const found = recipes.filter(recipe => recipe.gridIndex && matches(recipe));
+	const found = recipes.filter(recipe => recipe.gridIndex && matches(recipe) && !isHidden(recipe));
 	const countFor = grid => found.filter(recipe => gridOf(recipe) === grid).length;
 	const tabLabel = (label, grid) => terms.length? `${label} (${countFor(grid)})` : label;
 	
@@ -118,6 +122,15 @@ export default function RecipeSelector(props) {
 					</ListBox>
 				</Tab>
 				<Tab label={tabLabel(t('建筑公式' /* Buildings */), 2)}>
+					{hasLockedBuildings && (
+						<label class="hide-locked">
+							<input
+								type="checkbox"
+								checked={hideLockedBuildings}
+								onInput={event => state.hideLockedBuildings.value = event.currentTarget.checked}
+							/> Hide buildings not researched yet
+						</label>
+					)}
 					<ListBox class="recipe-grid" label="Select a building recipe">
 						{recipes.map(recipe => renderRecipeGrid(2, recipe))}
 					</ListBox>

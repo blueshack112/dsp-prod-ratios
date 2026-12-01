@@ -177,6 +177,16 @@
 		outline-offset: -1px;
 	}
 	
+	.window.recipes .hide-locked {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		width: fit-content;
+		margin: 0 12px 8px;
+		font-size: 14px;
+		cursor: var(--cursor-pointer);
+	}
+	
 	.window.recipes .note {
 		margin: 8px 12px 0;
 		font-size: 13px;
