@@ -276,6 +276,11 @@
 		text-align: left;
 	}
 
+	.flow-target .note {
+		font-size: 13px;
+		color: lch(100 0 0 / 0.55);
+	}
+
 	.flow-target .is-short {
 		color: var(--neon-orange2);
 	}

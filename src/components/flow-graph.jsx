@@ -4,6 +4,7 @@ import classNames from 'classnames';
 import { Items } from '../lib/data.js';
 import { buildFlow, layoutFlow, buildingForResource, splitRatio, bestSorter, sorterPlan, wholeBuildings, Layouts } from '../lib/flow.js';
 import state from '../state.js';
+import { recalculateFactor } from './combo-selector.jsx';
 import Item from './item.jsx';
 
 
@@ -53,8 +54,42 @@ function nodeAmount(node) {
 	return { value: node.rate, icon: node.item, label: `${node.item.name} per minute` };
 }
 
+// Which of the line's products the card makes, when it is one of their own cards and the line makes more than one.
+// Such a card is set on its own, without touching the other products
+function productIndexOf(node, products) {
+	if(products.length < 2 || node.kind !== 'recipe') return -1;
+	return products.findIndex(({ solve }) => solve.recipe?.id === node.recipe.id);
+}
+
+// Changes only the one product's rate so its card ends up at the given number of buildings.
+// The card may also feed another product (Gears for Electric Motors), so its buildings are not simply
+// proportional to the product's rate: measure how many buildings one more item a minute adds, and solve from that
+function setProductAmount(node, amount, products, index) {
+	const step = node.unitOf || node.key;
+	const facilitiesAt = throughput => {
+		const flow = buildFlow(products.map((product, at) => at === index? { ...product, throughput } : product));
+		return flow.nodes.find(other => other.key === step)?.facilities || 0;
+	};
+	const per = products[index].throughput;
+	const current = facilitiesAt(per);
+	const perBuilding = 1 / (facilitiesAt(per + 60) - current) * 60; // Items a minute one more building makes
+	if(!(perBuilding > 0)) return;
+	const next = Math.max(0, per + (amount - current) * perBuilding);
+	
+	if(index === 0)
+	{
+		state.per.value = next;
+		recalculateFactor();
+	}
+	else state.extraProducts.value = state.extraProducts.value.map((extra, at) => at === index - 1? { ...extra, per: next } : extra);
+}
+
 // Scales the whole calculation so the picked card ends up at the given amount
-function setNodeAmount(node, amount) {
+function setNodeAmount(node, amount, products) {
+	if(!(amount >= 0)) return;
+	const index = productIndexOf(node, products);
+	if(index >= 0) return setProductAmount(node, amount, products, index);
+	
 	const current = nodeAmount(node).value;
 	if(!(amount > 0) || !(current > 0)) return;
 	const ratio = amount / current;
@@ -64,12 +99,13 @@ function setNodeAmount(node, amount) {
 	state.extraProducts.value = state.extraProducts.value.map(extra => ({ ...extra, per: extra.per * ratio }));
 }
 
-function FlowTarget({ node }) {
+function FlowTarget({ node, products }) {
 	if(!node) return (
 		<div class="flow-target is-empty">Click a building in the graph to set how many of it you want to use.</div>
 	);
 	
 	const { value, icon, label, veinsOf } = nodeAmount(node);
+	const isOwnProduct = productIndexOf(node, products) >= 0;
 	const placed = veinsOf? (state.miners.value[veinsOf.id] || []) : [];
 	const have = placed.reduce((sum, count) => sum + count, 0);
 	const setPlaced = text => {
@@ -85,11 +121,12 @@ function FlowTarget({ node }) {
 				min="0"
 				step="1"
 				value={+value.toFixed(3)}
-				onInput={event => setNodeAmount(node, event.currentTarget.valueAsNumber)}
+				onInput={event => setNodeAmount(node, event.currentTarget.valueAsNumber, products)}
 			/>
 			<span class="text">&times;</span>
 			{icon && <Item item={icon}/>}
 			<span class="text">{label}</span>
+			{isOwnProduct && <span class="text note">Only this product changes; the other products keep their rates.</span>}
 			{veinsOf && (
 				<label class="placed" title="The veins under each mining machine you have placed, separated by commas. Each one gets its own card.">
 					<span class="text">Veins under each of your miners</span>
@@ -423,7 +460,7 @@ export default function FlowGraph({ solve, products }) {
 
 	return (
 		<>
-		<FlowTarget node={selected}/>
+		<FlowTarget node={selected} products={products}/>
 		<div class="flow-graph" ref={referenceRoot}>
 			<div class="flow-pan" ref={referencePan} style={{ width: size.width, height: size.height }}>
 				<svg class={classNames('flow-links', { 'has-selection': picked.size > 0 })} width={size.width} height={size.height} viewBox={`0 0 ${size.width} ${size.height}`}>
