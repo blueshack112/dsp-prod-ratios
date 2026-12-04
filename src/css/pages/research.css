@@ -258,6 +258,18 @@
 	main.research .save-sync .status.done { color: var(--neon-green); opacity: 1; }
 	main.research .save-sync .status.error { color: var(--neon-red); opacity: 1; }
 
+	main.research .save-sync .linux-path code {
+		display: block;
+		margin: 4px 0;
+		word-break: break-all;
+		user-select: all;
+	}
+
+	main.research .save-sync .linux-path .copy {
+		padding: 2px 6px;
+		border: 1px solid var(--neon-cyan);
+	}
+
 
 	main.research .zoom {
 		position: absolute;

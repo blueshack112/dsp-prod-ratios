@@ -3,7 +3,7 @@ import { signal, computed } from '@preact/signals';
 import classNames from 'classnames';
 import { Recipes, Techs, TechsByID, EpochsByTech } from '../lib/data.js';
 import state from '../state.js';
-import { readTechStates, canPickFolder, getSaveFolder, forgetSaveFolder, pickSaveFolder, latestAutosave } from '../lib/save-sync.js';
+import { readTechStates, canPickFolder, getSaveFolder, forgetSaveFolder, pickSaveFolder, latestAutosave, isLinux, LinuxSavePath } from '../lib/save-sync.js';
 import CSSVariables from '../css/variables.js';
 import ScrollableGrid from '../components/scrollable-grid.jsx';
 import PannableGrid from '../components/pannable-grid.jsx';
@@ -137,6 +137,27 @@ function changeSaveFolder() {
 		saveFolder.value = await pickSaveFolder();
 		return await latestAutosave(saveFolder.value);
 	});
+}
+
+const pathCopied = signal(false);
+
+function copySavePath() {
+	navigator.clipboard.writeText(LinuxSavePath).then(() => {
+		pathCopied.value = true;
+		setTimeout(() => pathCopied.value = false, 2000);
+	}, () => {});
+}
+
+// Where Steam's Proton keeps the saves, which is a hidden folder that is hard to find in the file dialog
+function LinuxSaveHint() {
+	return (
+		<span class="status linux-path">
+			On Linux (Steam/Proton) the saves are in:
+			<code>{LinuxSavePath}</code>
+			<button class="copy" onClick={copySavePath}>{pathCopied.value? 'Copied' : 'Copy path'}</button>
+			{' '}In the file dialog press Ctrl+L and paste it.
+		</span>
+	);
 }
 
 function toggleShowEpoch() {
@@ -560,6 +581,7 @@ export default function Research(props) {
 							</span> :
 							null
 						}
+						{isLinux && (!canPickFolder || !saveFolder.value || syncStatus.value?.type === 'error') && <LinuxSaveHint/>}
 					</span>
 					<br/>
 					<label title="In case the map-like controls don't work, then you can switch to native browser scrolling">

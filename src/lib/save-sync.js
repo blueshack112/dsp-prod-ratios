@@ -66,6 +66,12 @@ export async function readTechStates(file) {
 
 export const canPickFolder = 'showDirectoryPicker' in globalThis;
 
+// On Linux the game runs through Steam's Proton, which keeps its Windows Documents folder inside the game's
+// compatdata prefix (1366540 is the game's Steam app ID). A page cannot open a folder by path, so this is shown
+// for people to paste into the file dialog (Ctrl+L)
+export const isLinux = /Linux/.test(globalThis.navigator?.userAgent ?? '') && !/Android/.test(globalThis.navigator?.userAgent ?? '');
+export const LinuxSavePath = '~/.local/share/Steam/steamapps/compatdata/1366540/pfx/drive_c/users/steamuser/Documents/Dyson Sphere Program/Save';
+
 const DatabaseName = 'save-sync';
 const StoreName = 'handles';
 const HandleKey = 'save-folder';
