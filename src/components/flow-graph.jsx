@@ -194,7 +194,7 @@ function FlowNode({ node, isFinal, exact }) {
 
 		if(building) return (
 			<div class={classNames('flow-node is-source', { 'is-selected': isSelected })} data-key={node.key} style={style}>
-				<div class="flow-head" title={gatherer.perVein? `${gatherer.perVein} per minute from each vein, before mining speed upgrades` : undefined}>
+				<div class="flow-head" title={gatherer.perVein? `${formatNumber(gatherer.perVein)} per minute from each vein at ${state.miningSpeed.value}% mining speed` : undefined}>
 					<Item item={building}/>
 					<div class="flow-title">
 						<span class="name">

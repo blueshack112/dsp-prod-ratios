@@ -72,9 +72,9 @@
 	/* The selector under the product list now only holds settings */
 	.combo-selector.is-settings {
 		grid-template-areas:
-			"specific proliferator seep"
-			"buildings buildings buildings"
-			"recipes recipes recipes"
+			"specific proliferator seep mining"
+			"buildings buildings buildings buildings"
+			"recipes recipes recipes recipes"
 		;
 	}
 
@@ -83,7 +83,13 @@
 		white-space: nowrap;
 	}
 
-	.combo-selector .seep input {
+	.combo-selector .mining {
+		grid-area: mining;
+		white-space: nowrap;
+	}
+
+	.combo-selector .seep input,
+	.combo-selector .mining input {
 		width: 5.5em;
 		padding: 2px 6px;
 		border: 1px solid lch(100 0 0 / 0.3);

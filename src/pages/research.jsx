@@ -7,6 +7,8 @@ import { readTechStates, canPickFolder, getSaveFolder, forgetSaveFolder, pickSav
 import CSSVariables from '../css/variables.js';
 import ScrollableGrid from '../components/scrollable-grid.jsx';
 import PannableGrid from '../components/pannable-grid.jsx';
+import UpgradePanel from '../components/upgrade-panel.jsx';
+import { upgradeLevelsFromStates, miningSpeedForLevel } from '../lib/upgrades.js';
 
 
 
@@ -84,12 +86,14 @@ async function syncFromFile(file) {
 	const unlocked = states.filter(tech => tech.unlocked && tech.id < 2000);
 	const known = unlocked.map(tech => TechsByID.get(tech.id)).filter(Boolean);
 	state.research.value = known;
+	state.upgrades.value = upgradeLevelsFromStates(states);
+	state.miningSpeed.value = miningSpeedForLevel(state.upgrades.value['3601'] || 0);
 
 	const saved = new Date(file.lastModified).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 	const unknown = unlocked.length - known.length;
 	syncStatus.value = {
 		type: 'done',
-		text: `Synced ${known.length} technologies from ${file.name} (saved ${saved})`
+		text: `Synced ${known.length} technologies and your upgrade levels from ${file.name} (saved ${saved})`
 			+ (unknown? `, skipped ${unknown} this tool does not know about yet` : ''),
 	};
 }
@@ -533,6 +537,7 @@ export default function Research(props) {
 	const Grid = state.nativeScroll.value? ScrollableGrid : PannableGrid;
 	
 	return (
+		<div class="research-layout">
 		<Grid
 			tag="main"
 			name="research"
@@ -595,5 +600,7 @@ export default function Research(props) {
 				<Tiles techs={techs}/>
 			</div>
 		</Grid>
+		<UpgradePanel/>
+		</div>
 	);
 }

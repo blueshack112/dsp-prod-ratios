@@ -254,6 +254,16 @@ export default function ComboSelector(props) {
 					/> per second</span>
 				</label>
 				
+				<label class="mining" title="Mining speed as the game shows it: 100% plus 10% for every level of Vein Utilization research. Syncing research from your save fills it in.">
+					<span class="text">Mining speed <input
+						type="number"
+						min="100"
+						step="10"
+						value={state.miningSpeed.value}
+						onInput={event => state.miningSpeed.value = event.currentTarget.valueAsNumber > 0? event.currentTarget.valueAsNumber : 100}
+					/>%</span>
+				</label>
+				
 				{hasProliferators && (
 					<label class={classNames('proliferator', `is-${state.proliferator.value?.split('.')[0] /*.replace(/\./g, '-')*/}`)}>
 						<span title={`Highest unlocked tier will be used: ${Items.find(item => item.id === unlockedProliferators[unlockedProliferators.length - 1]).name}`}>

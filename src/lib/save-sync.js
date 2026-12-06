@@ -36,8 +36,9 @@ function findTechStates(buffer) {
 			const at = offset + iter * RecordSize;
 			const id = view.getInt32(at, true);
 			const unlocked = bytes[at + 4];
+			const curLevel = view.getInt32(at + 5, true);
 			if(id < 0 || id > 100000 || unlocked > 1) valid = false;
-			else states.push({ id, unlocked: unlocked === 1 });
+			else states.push({ id, unlocked: unlocked === 1, curLevel });
 		}
 
 		if(valid) return states;
@@ -46,7 +47,7 @@ function findTechStates(buffer) {
 	return null;
 }
 
-// Returns the tech states found in the save file, as [{ id, unlocked }, …]
+// Returns the tech states found in the save file, as [{ id, unlocked, curLevel }, …]
 export async function readTechStates(file) {
 	const head = await file.slice(0, HeadSize).arrayBuffer();
 

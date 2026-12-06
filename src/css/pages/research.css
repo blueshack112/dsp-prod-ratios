@@ -308,3 +308,165 @@
 	main.research .tech .tile { transition: width 200ms, height 200ms }
 	main.research .tech:hover .tile { width: 140px; height: 140px; } */
 }
+@layer pages {
+	/* The research tree with the upgrade levels beside it, like the game's research screen */
+	.research-layout {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		min-height: 0;
+		overflow: hidden;
+	}
+
+	.research-layout > main.research {
+		position: relative;
+		min-width: 0;
+		min-height: 0;
+	}
+
+	.upgrade-panel {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		width: 320px;
+		min-height: 0;
+		padding: 16px 12px;
+		overflow-y: auto;
+		background: lch(12 2 260);
+		border-left: 1px solid lch(100 0 0 / 0.1);
+	}
+
+	.upgrade-panel header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.upgrade-panel h2 {
+		font-size: 20px;
+	}
+
+	.upgrade-panel .close {
+		width: 1.6em;
+		height: 1.6em;
+		font-size: 20px;
+		line-height: 1;
+		color: lch(100 0 0 / 0.6);
+	}
+
+	.upgrade-panel .close:hover {
+		color: white;
+	}
+
+	.upgrade-panel .tabs {
+		display: flex;
+		gap: 4px;
+	}
+
+	.upgrade-panel .tab {
+		flex: 1;
+		padding: 4px 0;
+		border-bottom: 2px solid lch(100 0 0 / 0.15);
+		color: lch(100 0 0 / 0.6);
+	}
+
+	.upgrade-panel .tab.is-active {
+		border-color: var(--neon-orange2);
+		color: var(--neon-orange2);
+	}
+
+	.upgrade-panel .note {
+		font-size: 13px;
+		color: lch(100 0 0 / 0.6);
+	}
+
+	.upgrade-panel ul {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.upgrade-panel .upgrade {
+		padding: 8px 10px;
+		background: lch(100 0 0 / 0.04);
+		border: 1px solid lch(100 0 0 / 0.08);
+	}
+
+	.upgrade-panel .upgrade-head {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.upgrade-panel .upgrade-head .tech.icon {
+		flex: none;
+		width: 28px;
+		height: 28px;
+		opacity: 0.45;
+	}
+
+	.upgrade-panel .upgrade.is-started .tech.icon {
+		opacity: 1;
+	}
+
+	.upgrade-panel .upgrade-head .name {
+		flex: 1;
+		font-size: 14px;
+		line-height: 1.2;
+	}
+
+	.upgrade-panel .level {
+		flex: none;
+		font-size: 13px;
+		white-space: nowrap;
+		color: lch(100 0 0 / 0.6);
+	}
+
+	.upgrade-panel .level input {
+		width: 3.6em;
+		padding: 0 4px;
+		border: 1px solid lch(100 0 0 / 0.2);
+		background: lch(0 0 0 / 0.3);
+		color: var(--neon-orange2);
+		font: inherit;
+		text-align: right;
+	}
+
+	.upgrade-panel .upgrade.is-done .level input {
+		color: var(--neon-green);
+	}
+
+	.upgrade-panel dl {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		gap: 2px 12px;
+		margin-top: 6px;
+		font-size: 12px;
+	}
+
+	.upgrade-panel dt {
+		color: lch(100 0 0 / 0.6);
+	}
+
+	.upgrade-panel dd {
+		text-align: right;
+		color: var(--neon-orange2);
+	}
+
+	.upgrade-panel-open {
+		position: fixed;
+		right: 0;
+		top: 50%;
+		padding: 10px 6px;
+		writing-mode: vertical-rl;
+		background: lch(12 2 260);
+		border: 1px solid lch(100 0 0 / 0.2);
+		border-right: none;
+		color: var(--neon-orange2);
+	}
+
+	@media(max-width: 700px) {
+		.upgrade-panel {
+			width: 260px;
+		}
+	}
+}

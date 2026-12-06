@@ -73,6 +73,11 @@ const state = {
 	calculatorView: persistentSignal('calculatorView', 'list'), // 'list', 'graph' or 'totals'
 	// What one oil seep gives, in crude oil per second as the game shows it on the seep. 0 when not filled in
 	oilSeepRate: persistentSignal('oilSeepRate', 0),
+	// Mining speed in percent as the game shows it, 100 without Vein Utilization research. Synced from the save
+	miningSpeed: persistentSignal('miningSpeed', 100),
+	// Levels done of each passive upgrade line, by the line's first tech ID: { '3601': 2, … }. Synced from the save
+	upgrades: persistentSignal('upgrades', {}),
+	showUpgrades: persistentSignal('showUpgrades', true),
 	// The mining machines actually placed for a resource: { [item id]: [veins under the first, the second, …] }
 	miners: persistentSignal('miners', {}),
 	graphLayout: persistentSignal('graphLayout', 'default'), // 'default', 'stages', 'prerequisites' or 'exact'
