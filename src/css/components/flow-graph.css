@@ -427,6 +427,39 @@
 		color: lch(100 0 0 / 0.5);
 	}
 
+	/* Proliferator bonus of a step, or why it gets none */
+	.flow-head .spray {
+		flex: none;
+		margin-left: auto;
+		padding: 2px 6px;
+		border: 1px solid;
+		border-radius: 4px;
+		font-size: 12px;
+		white-space: nowrap;
+	}
+
+	.flow-head .spray.is-extra { color: var(--neon-blue); }
+	.flow-head .spray.is-speedup { color: var(--neon-yellow); }
+	.flow-head .spray.is-off { color: #ff8a8a; }
+
+	.flow-head .spray + .load {
+		margin-left: 6px;
+	}
+
+	.flow-inputs .sprayed {
+		display: flex;
+		cursor: var(--cursor-pointer);
+	}
+
+	.flow-inputs .sprayed input {
+		margin: 0;
+		accent-color: var(--neon-blue);
+	}
+
+	.flow-node .item .proliferated {
+		pointer-events: none;
+	}
+
 	.flow-head .load {
 		margin-left: auto;
 		padding: 2px 6px;

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import classNames from 'classnames';
-import { Items } from '../lib/data.js';
+import { Items, Proliferator } from '../lib/data.js';
 import { buildFlow, layoutFlow, buildingForResource, splitRatio, bestSorter, sorterPlan, wholeBuildings, Layouts } from '../lib/flow.js';
 import state from '../state.js';
 import { recalculateFactor } from './combo-selector.jsx';
@@ -150,6 +150,25 @@ function FlowTarget({ node, products }) {
 	);
 }
 
+// Spraying is tracked per item: unticking an input marks that item unsprayed everywhere it is used
+function toggleSprayed(id) {
+	const unsprayed = state.unsprayed.value;
+	state.unsprayed.value = unsprayed.includes(id)? unsprayed.filter(other => other !== id) : [...unsprayed, id];
+}
+
+function SprayBadge({ node }) {
+	if(!node.wantedType) return null;
+	const index = Proliferator.Ability.indexOf(state.proliferatorPoints.value);
+	if(node.unsprayed.length) return (
+		<span class="spray is-off" title={`No proliferator bonus: ${node.unsprayed.map(id => Items.find(item => item.id === id).name).join(', ')} not sprayed. The game uses the lowest spray level among a building's inputs.`}>
+			no bonus
+		</span>
+	);
+	return node.proliferatorType === 'extra'?
+		<span class="spray is-extra" title="Extra products from sprayed inputs">+{Math.round((Proliferator.ExtraProducts[index] - 1) * 1000) / 10}%</span> :
+		<span class="spray is-speedup" title="Production speedup from sprayed inputs">&times;{Proliferator.ProductionSpeed[index]} speed</span>;
+}
+
 function FlowNode({ node, isFinal, exact }) {
 	const style = { left: node.x, top: node.y, width: node.width, height: node.height };
 	const isSelected = selectedKey.value === node.key || (node.unitOf && selectedKey.value === node.unitOf);
@@ -272,12 +291,25 @@ function FlowNode({ node, isFinal, exact }) {
 					</span>
 					<span class="making">making {recipeName(node.recipe)}</span>
 				</div>
+				<SprayBadge node={node}/>
 				{exact && <span class={classNames('load', { 'is-full': load >= 100 })} title={`Running at ${load}% of full speed`}>{load}%</span>}
 			</div>
 			<ul class="flow-inputs">
-				{node.inputs.map(link =>
-					<li key={link.key}><Item id={link.item}/><Rate rate={link.rate}/>{sorterChip(sorters?.inputs.get(link.key))}</li>
-				)}
+				{node.inputs.map(link => {
+					const sprayed = !state.unsprayed.value.includes(link.item);
+					return (
+						<li key={link.key}>
+							{node.wantedType && (
+								<label class="sprayed" title={sprayed? 'Sprayed: untick if this item reaches its buildings without proliferator' : 'Not sprayed: tick once this item is sprayed before it reaches its buildings'}>
+									<input type="checkbox" checked={sprayed} onChange={() => toggleSprayed(link.item)}/>
+								</label>
+							)}
+							<Item id={link.item} proliferated={node.wantedType && sprayed} points={state.proliferatorPoints.value}/>
+							<Rate rate={link.rate}/>
+							{sorterChip(sorters?.inputs.get(link.key))}
+						</li>
+					);
+				})}
 				{node.locked.map(id =>
 					<li key={id} class="is-locked"><Item id={id}/><span class="rate">locked</span></li>
 				)}

@@ -135,7 +135,11 @@ export function buildFlow(products, { exact = false } = {}) {
 		let ingredientsPerMinute = recipe.resultCounts[ingredientIndex] * (60/recipe.timeSpend*60);
 
 		const proliferatorPoints = state.proliferatorPoints.value;
-		const proliferatorType = state.proliferatorCustom.value.has(solve.id)? state.proliferatorCustom.value.get(solve.id) : state.proliferatorPreset.value.get(solve.id);
+		const wantedType = state.proliferatorCustom.value.has(solve.id)? state.proliferatorCustom.value.get(solve.id) : state.proliferatorPreset.value.get(solve.id);
+		// The game takes the lowest spray level among a craft's inputs, so one unsprayed input cancels the bonus
+		const unsprayed = proliferatorPoints && (wantedType === 'speedup' || wantedType === 'extra')?
+			recipe.items.filter(id => state.unsprayed.value.includes(id)) : [];
+		const proliferatorType = unsprayed.length? undefined : wantedType;
 		if(proliferatorPoints)
 		{
 			const index = Proliferator.Ability.indexOf(proliferatorPoints);
@@ -155,6 +159,10 @@ export function buildFlow(products, { exact = false } = {}) {
 			facilities: 0,
 			outputs: recipe.results.map(item => ({ item, rate: 0 })),
 			locked: [],
+			proliferatorType: (proliferatorPoints && proliferatorType) || null,
+			// The bonus this step would get if these inputs were sprayed too
+			unsprayed,
+			wantedType: (proliferatorPoints && wantedType) || null,
 		}));
 		node.facilities += facilities;
 		recipe.results.forEach((result, index) => {

@@ -36,6 +36,11 @@ const state = {
 	
 	proliferator: temporarySignal('proliferator', 'none'),
 	proliferatorPoints: temporarySignal('proliferatorPoints', 1),
+	// Proliferator tier picked by hand as its points (1, 2 or 4); 0 uses the best one researched
+	proliferatorLevel: persistentSignal('proliferatorLevel', 0),
+	// Items that are not sprayed on their way into the buildings that use them. A step only gets its
+	// proliferator bonus when every one of its inputs is sprayed, as in the game
+	unsprayed: temporarySignal('unsprayed', []),
 	proliferatorPreset: temporarySignal('proliferatorPreset', new Map(), {
 		restore: map => new Map(map),
 		persist: map => Array.from(map.entries()),

@@ -223,10 +223,13 @@ export default function ComboSelector(props) {
 			unlocked.push(id);
 		}
 		
-		state.proliferatorPoints.value = unlocked.length? Proliferator.Ability[unlocked.length - 1] : 0;
+		// A tier picked by hand wins, otherwise the best one researched
+		const best = unlocked.length? Proliferator.Ability[unlocked.length - 1] : 0;
+		const picked = state.proliferatorLevel.value;
+		state.proliferatorPoints.value = unlocked.length && Proliferator.Ability.includes(picked)? picked : best;
 		
 		return [unlocked, unlocked.length > 0];
-	}, [itemsUnlocked]);
+	}, [itemsUnlocked, state.proliferatorLevel.value]);
 	
 	return (
 		<>
@@ -280,6 +283,18 @@ export default function ComboSelector(props) {
 							)}
 							{state.proliferator.value === 'custom' && <option value="custom" selected disabled>Customised</option>}
 						</select>
+						{state.proliferator.value !== 'none' && (
+							<select
+								class="level"
+								title="Which proliferator sprays the items. Defaults to the best one researched"
+								onInput={event => state.proliferatorLevel.value = +event.currentTarget.value}
+							>
+								{Proliferator.Items.map((id, index) => {
+									const points = Proliferator.Ability[index];
+									return <option value={points} selected={points === state.proliferatorPoints.value}>{Items.find(item => item.id === id).name}</option>;
+								})}
+							</select>
+						)}
 					</label>
 				)}
 				
