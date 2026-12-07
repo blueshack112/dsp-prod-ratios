@@ -400,6 +400,16 @@
 		color: var(--neon-red);
 	}
 
+	/* Several mining machines feeding one card: a single row with their total */
+	.flow-inputs .is-grouped {
+		box-shadow: inset 3px 0 0 var(--neon-green);
+	}
+
+	.flow-inputs .sources {
+		font-size: 12px;
+		color: lch(100 0 0 / 0.45);
+	}
+
 
 	.flow-node .sorters {
 		display: inline-flex;

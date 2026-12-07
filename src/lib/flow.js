@@ -75,7 +75,7 @@ export function sorterPlan(node, sorter) {
 	const buildings = wholeBuildings(node.facilities);
 	const perBuilding = rate => Math.max(1, Math.ceil(+(rate / node.facilities / sorter.perMinute).toFixed(6)));
 
-	const inputs = new Map(node.inputs.map(link => [link.key, perBuilding(link.rate) * buildings]));
+	const inputs = new Map((node.inputRows || node.inputs).map(row => [row.key, perBuilding(row.rate) * buildings]));
 	const outputs = new Map(node.outputs.map(output => [output.item, perBuilding(output.rate) * buildings]));
 	let total = node.locked.length * buildings;
 	for(const count of inputs.values()) total += count;
@@ -207,7 +207,24 @@ export function buildFlow(products, { exact = false } = {}) {
 	const rootKeys = new Set(products.map(({ solve }) => `recipe:${solve.recipe?.id}`));
 	for(const node of flow.nodes) if(rootKeys.has(node.unitOf || node.key)) flow.roots.add(node);
 	for(const link of flow.links) nodes.get(link.to).inputs.push(link);
+	for(const node of flow.nodes) node.inputRows = inputRows(node, nodes);
 	return flow;
+}
+
+// The rows down the left of a card. What the mining machines of one split resource send in shares a row,
+// with their total, since it all arrives the same way; every other link has a row of its own
+function inputRows(node, nodes) {
+	const rows = new Map();
+	for(const link of node.inputs)
+	{
+		const from = nodes.get(link.from);
+		const key = from.kind === 'source' && from.unitOf? `${from.unitOf}>${link.item}` : link.key;
+		if(!rows.has(key)) rows.set(key, { key, item: link.item, rate: 0, links: [] });
+		const row = rows.get(key);
+		row.rate += link.rate;
+		row.links.push(link);
+	}
+	return Array.from(rows.values());
 }
 
 
@@ -343,7 +360,7 @@ const SplitterMetrics = { width: 136, header: 30, row: 22, padding: 6 };
 function measureNode(node, exact) {
 	const metrics = node.kind === 'splitter'? SplitterMetrics : Metrics;
 	// A splitter shows what comes in as one row, however many buildings send it
-	const rows = node.kind === 'source'? 1 : node.kind === 'splitter'? Math.max(node.outputs.length, 1) : Math.max(node.inputs.length + node.locked.length, node.outputs.length, 1);
+	const rows = node.kind === 'source'? 1 : node.kind === 'splitter'? Math.max(node.outputs.length, 1) : Math.max((node.inputRows || node.inputs).length + node.locked.length, node.outputs.length, 1);
 	node.width = metrics.width;
 	node.header = metrics.header;
 	node.row = metrics.row;
@@ -603,10 +620,15 @@ export function layoutFlow(flow, offsets, layout = 'default') {
 	// Ports: inputs down the left of a node (ordered by where they come from), outputs down the right
 	for(const node of nodes)
 	{
-		node.inputs.sort((a, b) => centre(byKey.get(a.from)) - centre(byKey.get(b.from)));
-		node.inputs.forEach((link, index) => {
-			link.x2 = node.x;
-			link.y2 = node.y + node.header + index * node.row + node.row / 2;
+		const from = row => row.links.reduce((sum, link) => sum + centre(byKey.get(link.from)), 0) / row.links.length;
+		const rows = node.inputRows || node.inputs.map(link => ({ key: link.key, links: [link] }));
+		rows.sort((a, b) => from(a) - from(b));
+		rows.forEach((row, index) => {
+			for(const link of row.links)
+			{
+				link.x2 = node.x;
+				link.y2 = node.y + node.header + index * node.row + node.row / 2;
+			}
 		});
 	}
 	for(const link of links)

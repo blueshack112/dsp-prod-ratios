@@ -295,18 +295,20 @@ function FlowNode({ node, isFinal, exact }) {
 				{exact && <span class={classNames('load', { 'is-full': load >= 100 })} title={`Running at ${load}% of full speed`}>{load}%</span>}
 			</div>
 			<ul class="flow-inputs">
-				{node.inputs.map(link => {
-					const sprayed = !state.unsprayed.value.includes(link.item);
+				{node.inputRows.map(row => {
+					const sprayed = !state.unsprayed.value.includes(row.item);
+					const miners = row.links.length > 1 && row.links.length;
 					return (
-						<li key={link.key}>
+						<li key={row.key} class={classNames({ 'is-grouped': miners })} title={miners? `Total from ${miners} mining machines, which can share belts: plan belts for this amount` : undefined}>
 							{node.wantedType && (
 								<label class="sprayed" title={sprayed? 'Sprayed: untick if this item reaches its buildings without proliferator' : 'Not sprayed: tick once this item is sprayed before it reaches its buildings'}>
-									<input type="checkbox" checked={sprayed} onChange={() => toggleSprayed(link.item)}/>
+									<input type="checkbox" checked={sprayed} onChange={() => toggleSprayed(row.item)}/>
 								</label>
 							)}
-							<Item id={link.item} proliferated={node.wantedType && sprayed} points={state.proliferatorPoints.value}/>
-							<Rate rate={link.rate}/>
-							{sorterChip(sorters?.inputs.get(link.key))}
+							<Item id={row.item} proliferated={node.wantedType && sprayed} points={state.proliferatorPoints.value}/>
+							<Rate rate={row.rate}/>
+							{miners && <span class="sources">from {miners} miners</span>}
+							{sorterChip(sorters?.inputs.get(row.key))}
 						</li>
 					);
 				})}
