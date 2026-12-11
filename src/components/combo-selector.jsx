@@ -7,6 +7,7 @@ import {
 	ChemicalProductionSpeed,
 	FractionationProductionSpeed,
 	BeltTransportSpeed,
+	MiningSpeed,
 	Proliferator,
 } from '../lib/data.js';
 import state from '../state.js';
@@ -179,14 +180,16 @@ export default function ComboSelector(props) {
 		{ name: 'smelter', label: StringFromTypes.get('SMELT'), baseBuilding: 2302, type: 'SMELT' },
 		{ name: 'chemical', label: StringFromTypes.get('CHEMICAL'), baseBuilding: 2309, type: 'CHEMICAL' },
 		{ name: 'belt', label: StringFromTypes.get('LOGISTICS'), baseBuilding: 2001 },
-	].filter(building => !building.type || state.typesUsed.value.has(building.type))
-	.filter(row => itemsUnlocked.has(row.baseBuilding) && (state.showHiddenUpgrades.value || Items.find(item => item.id === row.baseBuilding)?.upgrades?.some(upgrade => row.baseBuilding !== upgrade && itemsUnlocked.has(upgrade))))
+		// Mining machines are not an upgrade line in the game data, so their choices are listed here
+		{ name: 'miner', label: 'Mining', baseBuilding: 2301, options: Array.from(MiningSpeed.keys()) },
+	]
+	.map(row => ({ ...row, options: row.options || Items.find(item => item.id === row.baseBuilding)?.upgrades || [row.baseBuilding] }))
+	.filter(building => !building.type || state.typesUsed.value.has(building.type))
+	.filter(row => itemsUnlocked.has(row.baseBuilding) && (state.showHiddenUpgrades.value || row.options.some(upgrade => row.baseBuilding !== upgrade && itemsUnlocked.has(upgrade))))
 	
 	const usesPreferredBuilding = preferredBuildings.some(building => building.type && state.typesUsed.value.has(building.type));
 	const hasDisabledPreferredBuilding = preferredBuildings.some(building =>
-		Items.find(item => item.id === state.preferred[building.name].value)
-			.upgrades.map(upgrade => Items.find(item => item.id === upgrade))
-			.some(item => !itemsUnlocked.has(item.id))
+		building.options.some(id => !itemsUnlocked.has(id))
 	);
 	
 	const [preferredRecipes, hasDisabledPreferredRecipe] = useMemo(() => {
@@ -305,7 +308,7 @@ export default function ComboSelector(props) {
 						{state.showHiddenUpgrades.value && hasDisabledPreferredBuilding && <p class="note">Disabled are due to current research progress.</p>}
 						<div class="fields">
 							{preferredBuildings
-							.map(({ name, label, type, baseBuilding }, index) =>
+							.map(({ name, label, type, baseBuilding, options }, index) =>
 								<>
 									<span
 										class={classNames('name', type && {
@@ -315,8 +318,7 @@ export default function ComboSelector(props) {
 									>
 										{label}
 									</span>
-									{Items.find(item => item.id === state.preferred[name].value)
-									.upgrades.filter(upgrade => upgrade === baseBuilding || (state.showHiddenUpgrades.value || itemsUnlocked.has(upgrade)))
+									{options.filter(upgrade => upgrade === baseBuilding || (state.showHiddenUpgrades.value || itemsUnlocked.has(upgrade)))
 									.map(upgrade => Items.find(item => item.id === upgrade))
 									.map(item => {
 										let per, count, title = item.name;
@@ -326,6 +328,7 @@ export default function ComboSelector(props) {
 											case 'smelter': count = renderNumber(SmelterProductionSpeed.get(item.id)) + '×'; break;
 											case 'chemical': count = renderNumber(ChemicalProductionSpeed.get(item.id)) + '×'; break;
 											case 'belt': per = renderTime(BeltTransportSpeed.get(item.id)); break;
+											case 'miner': per = renderTime(MiningSpeed.get(item.id)); break;
 										}
 										
 										switch(name) {
@@ -337,6 +340,10 @@ export default function ComboSelector(props) {
 											
 											case 'belt':
 												title += ' — ' + `${t('运载速度' /* Transport Speed */)}: ${per} items per ${state.timeScale.value}`.replace(/ /g, ' ');
+												break;
+											
+											case 'miner':
+												title += ' — ' + `${per} ore per ${state.timeScale.value} from each vein at 100% collecting speed`.replace(/ /g, ' ');
 												break;
 										}
 										

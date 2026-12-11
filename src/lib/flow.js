@@ -8,6 +8,7 @@ import {
 	SmelterProductionSpeed,
 	ChemicalProductionSpeed,
 	FractionationProductionSpeed,
+	MiningSpeed,
 	Proliferator,
 } from './data.js';
 import state from '../state.js';
@@ -33,8 +34,37 @@ const VeinItems = new Set([1001, 1002, 1003, 1004, 1005, 1006, 1011, 1012, 1013,
 const PumpItems = new Set([1000, 1116]); // Water, Sulfuric Acid
 const OrbitItems = new Set([1120, 1121]); // Hydrogen, Deuterium
 
+// A collecting speed in percent, kept within what the game allows on an Advanced Mining Machine
+export function collectingSpeed(speed) {
+	return speed > 0? Math.min(300, Math.max(100, speed)) : 100;
+}
+
+// The mining machines placed for a resource, one { veins, speed } per machine. Plain numbers are vein counts from older saves
+export function placedMiners(item) {
+	return (state.miners.value[item.id] || [])
+		.map(entry => typeof entry === 'number'? { veins: entry, speed: 100 } : { veins: entry?.veins, speed: collectingSpeed(entry?.speed) })
+		.filter(miner => miner.veins > 0);
+}
+
+export function setPlacedMiners(item, miners) {
+	state.miners.value = { ...state.miners.value, [item.id]: miners.filter(miner => miner.veins > 0) };
+}
+
+// What one placed machine yields per minute. The collecting speed only counts on an Advanced Mining Machine
+export function minerYield(miner, gatherer) {
+	const speed = gatherer.building === 2316 /* Advanced Mining Machine */? miner.speed / 100 : 1;
+	return miner.veins * gatherer.perVein * speed;
+}
+
 export function buildingForResource(item) {
-	if(VeinItems.has(item.id)) return { building: 2301 /* Mining Machine */, perVein: 30 * (state.miningSpeed.value > 0? state.miningSpeed.value : 100) / 100 };
+	if(VeinItems.has(item.id))
+	{
+		// The preferred miner: a Mining Machine, or an Advanced Mining Machine (twice as fast per vein at 100% collecting speed).
+		// The mining speed research applies to either. An Advanced Mining Machine's own collecting speed is set per placed machine
+		const building = MiningSpeed.has(state.preferred.miner.value)? state.preferred.miner.value : 2301 /* Mining Machine */;
+		const research = (state.miningSpeed.value > 0? state.miningSpeed.value : 100) / 100;
+		return { building, perVein: MiningSpeed.get(building) * research };
+	}
 	if(PumpItems.has(item.id)) return { building: 2306 /* Water Pump */, perBuilding: 50 };
 	if(item.id === 1007)
 	{
@@ -265,17 +295,21 @@ function expandDirect(nodes, links, exact) {
 		else if(step.kind === 'source')
 		{
 			const gatherer = buildingForResource(step.item);
-			const placed = (state.miners.value[step.item.id] || []).filter(veins => veins > 0);
-			if(gatherer?.perVein && placed.length)
+			const placed = gatherer?.perVein? placedMiners(step.item) : [];
+			if(placed.length)
 			{
-				const veins = placed.reduce((sum, count) => sum + count, 0);
-				const load = step.rate / (veins * gatherer.perVein);
-				units = placed.map((count, index) => ({
+				// Each machine takes its share by what it yields, so a faster one carries more of the line
+				const yields = placed.map(miner => minerYield(miner, gatherer));
+				const total = yields.reduce((sum, amount) => sum + amount, 0);
+				const load = step.rate / total;
+				units = placed.map((miner, index) => ({
 					...step,
 					key: placed.length > 1? `${step.key}#${index + 1}` : step.key,
-					rate: step.rate * count / veins,
-					share: count / veins,
-					veins: count,
+					rate: step.rate * yields[index] / total,
+					share: yields[index] / total,
+					veins: miner.veins,
+					speed: miner.speed,
+					minerIndex: index,
 					load,
 					stepRate: step.rate,
 					...(placed.length > 1? { unitOf: step.key, unitIndex: index + 1, unitCount: placed.length } : {}),

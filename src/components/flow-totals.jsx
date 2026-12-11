@@ -141,7 +141,9 @@ export default function FlowTotals({ products }) {
 				"Build" rounds every production step up to whole buildings, so it can be higher than the exact need.
 				Sorters use the fastest type your research has unlocked ({sorter.item.name}, {formatRate(sorter.perMinute)} at the shortest reach, without stacking upgrades),
 				with enough on every input and output of each building to keep it running flat out.
-				Mining machines are counted in veins ({formatNumber(buildingForResource({ id: 1001 }).perVein)} per minute each at {state.miningSpeed.value}% mining speed), since one machine covers several veins.
+				Mining machines are counted in veins ({formatRate(buildingForResource({ id: 1001 }).perVein)} each
+				under {state.preferred.miner.value === 2316? 'Advanced Mining Machines at 100% collecting speed' : 'Mining Machines'},
+				at {state.miningSpeed.value}% mining speed), since one machine covers several veins.
 			</p>
 		</div>
 	);

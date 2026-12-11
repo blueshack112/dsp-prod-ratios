@@ -56,6 +56,7 @@ const state = {
 		smelter: persistentSignal('preferred.smelter', 2302 /* Arc Smelter */),
 		chemical: persistentSignal('preferred.chemical', 2309 /* Chemical Plant */),
 		belt: persistentSignal('preferred.belt', 2001 /* Conveyor Belt MK.I */),
+		miner: persistentSignal('preferred.miner', 2301 /* Mining Machine */),
 		...Items.map(item => {
 			let recipes = Recipes.filter(recipe => recipe.results.includes(item.id));
 			return [item, recipes]
@@ -83,7 +84,8 @@ const state = {
 	// Levels done of each passive upgrade line, by the line's first tech ID: { '3601': 2, … }. Synced from the save
 	upgrades: persistentSignal('upgrades', {}),
 	showUpgrades: persistentSignal('showUpgrades', true),
-	// The mining machines actually placed for a resource: { [item id]: [veins under the first, the second, …] }
+	// The mining machines actually placed for a resource: { [item id]: [{ veins, speed }, …] }, one entry per machine.
+	// speed is the collecting speed set on that Advanced Mining Machine in percent. Older saves hold plain vein counts
 	miners: persistentSignal('miners', {}),
 	graphLayout: persistentSignal('graphLayout', 'default'), // 'default', 'stages', 'prerequisites' or 'exact'
 	

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import classNames from 'classnames';
 import { Items, Proliferator } from '../lib/data.js';
-import { buildFlow, layoutFlow, buildingForResource, splitRatio, bestSorter, sorterPlan, wholeBuildings, Layouts } from '../lib/flow.js';
+import { buildFlow, layoutFlow, buildingForResource, placedMiners, setPlacedMiners, minerYield, collectingSpeed, splitRatio, bestSorter, sorterPlan, wholeBuildings, Layouts } from '../lib/flow.js';
 import state from '../state.js';
 import { recalculateFactor } from './combo-selector.jsx';
 import Item from './item.jsx';
@@ -17,6 +17,15 @@ const MinZoom = 0.1; // Fitting a big graph on screen may go below the smallest 
 function formatNumber(value) {
 	if(value >= 100) return String(Math.round(value));
 	return String(+value.toFixed(value >= 10? 1 : 2));
+}
+
+// Rates are kept per minute; these show them in the time scale picked above the calculator
+function perSecond() {
+	return state.timeScale.value === 'second';
+}
+
+function rateText(rate) {
+	return `${formatNumber(perSecond()? rate / 60 : rate)}/${perSecond()? 's' : 'min'}`;
 }
 
 function Rate({ rate }) {
@@ -48,10 +57,11 @@ function nodeAmount(node) {
 	
 	const gatherer = node.kind === 'source'? buildingForResource(node.item) : null;
 	const building = gatherer && Items.find(item => item.id === gatherer.building);
-	if(node.kind === 'splitter') return { value: node.rate, icon: node.item, label: `${node.item.name} per minute through this splitter` };
+	const scale = perSecond()? 60 : 1, per = perSecond()? 'second' : 'minute';
+	if(node.kind === 'splitter') return { value: node.rate / scale, icon: node.item, label: `${node.item.name} per ${per} through this splitter` };
 	if(gatherer?.perVein) return { value: (node.stepRate ?? node.rate) / gatherer.perVein, veinsOf: node.item, icon: building, label: `veins of ${node.item.name} under ${building.name}s` };
 	if(gatherer?.perBuilding) return { value: node.rate / gatherer.perBuilding, icon: building, label: `${building.name} collecting ${node.item.name}` };
-	return { value: node.rate, icon: node.item, label: `${node.item.name} per minute` };
+	return { value: node.rate / scale, icon: node.item, label: `${node.item.name} per ${per}` };
 }
 
 // Which of the line's products the card makes, when it is one of their own cards and the line makes more than one.
@@ -106,12 +116,20 @@ function FlowTarget({ node, products }) {
 	
 	const { value, icon, label, veinsOf } = nodeAmount(node);
 	const isOwnProduct = productIndexOf(node, products) >= 0;
-	const placed = veinsOf? (state.miners.value[veinsOf.id] || []) : [];
-	const have = placed.reduce((sum, count) => sum + count, 0);
+	const gatherer = veinsOf && buildingForResource(veinsOf);
+	const placed = veinsOf? placedMiners(veinsOf) : [];
+	const have = placed.reduce((sum, miner) => sum + miner.veins, 0);
+	const rate = node.stepRate ?? node.rate;
+	const gives = gatherer? placed.reduce((sum, miner) => sum + minerYield(miner, gatherer), 0) : 0;
+	// Editing the vein counts keeps each machine's collecting speed, matched by position
 	const setPlaced = text => {
 		const counts = text.split(/[^0-9.]+/).map(Number).filter(count => count > 0);
-		state.miners.value = { ...state.miners.value, [veinsOf.id]: counts };
+		setPlacedMiners(veinsOf, counts.map((veins, index) => ({ veins, speed: placed[index]?.speed ?? 100 })));
 	};
+	// A single placed machine's card is picked: its collecting speed can be set on its own
+	const isAdvanced = gatherer?.building === 2316 /* Advanced Mining Machine */;
+	const miner = isAdvanced && node.minerIndex !== undefined? placed[node.minerIndex] : null;
+	const setSpeed = speed => setPlacedMiners(veinsOf, placed.map((other, index) => index === node.minerIndex? { ...other, speed: collectingSpeed(speed) } : other));
 
 	return (
 		<div class="flow-target">
@@ -135,14 +153,30 @@ function FlowTarget({ node, products }) {
 						type="text"
 						inputMode="numeric"
 						placeholder="e.g. 6, 9, 7, 6"
-						defaultValue={placed.join(', ')}
+						defaultValue={placed.map(miner => miner.veins).join(', ')}
 						onInput={event => setPlaced(event.currentTarget.value)}
 					/>
 					{have > 0 && (
-						<span class={classNames('text', { 'is-short': have < value - 0.001 })}>
-							{have < value - 0.001? `${have} veins, ${formatNumber(value - have)} short` : `${have} veins, enough`}
+						<span class={classNames('text', { 'is-short': gives < rate - 0.001 })}>
+							{have} veins give {rateText(gives)}{gives < rate - 0.001? `, ${rateText(rate - gives)} short` : ', enough'}
 						</span>
 					)}
+				</label>
+			)}
+			{miner && (
+				<label class="placed" title="The collecting speed set on this Advanced Mining Machine in the game, from 100% to 300%. A faster machine drains its veins sooner and takes more power.">
+					<span class="text">Collecting speed of miner {node.minerIndex + 1}</span>
+					<input
+						key={`${veinsOf.id}#${node.minerIndex}`}
+						class="speed"
+						type="number"
+						min="100"
+						max="300"
+						step="10"
+						defaultValue={miner.speed}
+						onChange={event => setSpeed(event.currentTarget.valueAsNumber)}
+					/>
+					<span class="text">%</span>
 				</label>
 			)}
 			<button type="button" class="clear" onClick={() => selectedKey.value = null} title="Deselect">&times;</button>
@@ -213,7 +247,7 @@ function FlowNode({ node, isFinal, exact }) {
 
 		if(building) return (
 			<div class={classNames('flow-node is-source', { 'is-selected': isSelected })} data-key={node.key} style={style}>
-				<div class="flow-head" title={gatherer.perVein? `${formatNumber(gatherer.perVein)} per minute from each vein at ${state.miningSpeed.value}% mining speed` : undefined}>
+				<div class="flow-head" title={gatherer.perVein? `${rateText(gatherer.perVein)} from each vein at ${state.miningSpeed.value}% mining speed${building.id === 2316? ' and 100% collecting speed' : ''}` : undefined}>
 					<Item item={building}/>
 					<div class="flow-title">
 						<span class="name">
@@ -223,7 +257,7 @@ function FlowNode({ node, isFinal, exact }) {
 						</span>
 						<span class="making">
 							{node.veins?
-								`mining ${node.item.name} from ${formatNumber(node.veins)} veins` :
+								`mining ${node.item.name} from ${formatNumber(node.veins)} veins${building.id === 2316 && node.speed !== 100? ` at ${node.speed}%` : ''}` :
 							gatherer.perVein?
 								`mining ${node.item.name} from ${formatNumber(node.rate / gatherer.perVein)} veins` :
 							node.item.id === 1007 && gatherer.perBuilding?
@@ -237,7 +271,7 @@ function FlowNode({ node, isFinal, exact }) {
 					{node.veins > 0 && (
 						<span
 							class={classNames('load', { 'is-full': Math.round(node.load * 100) === 100, 'is-over': node.load > 1.0005 })}
-							title={node.load > 1.0005? 'Your miners do not cover enough veins for this line' : `The line takes ${Math.round(node.load * 100)}% of what these veins give`}
+							title={node.load > 1.0005? 'Your miners do not give enough for this line' : `The line takes ${Math.round(node.load * 100)}% of what these miners give`}
 						>{Math.round(node.load * 100)}%</span>
 					)}
 				</div>

@@ -281,6 +281,11 @@
 		width: 11em;
 		text-align: left;
 	}
+	
+	.flow-target .placed input.speed {
+		width: 5em;
+		text-align: right;
+	}
 
 	.flow-target .note {
 		font-size: 13px;
