@@ -102,6 +102,8 @@ Other parameter counts seen: Depot Mk.II = 110, Storage Tank = 2, assembler-type
 
 Work draw per building (dsp-wiki, December 2026):
 - Quantum Chemical Plant: 2.16 MW
+- Assembling Machine Mk.III (2305): 1.08 MW
+- Arc Smelter (2302): 360 kW
 - Sorter Mk.III: 72 kW
 - Pile Sorter: 144 kW
 - Automatic Piler: 144 kW
