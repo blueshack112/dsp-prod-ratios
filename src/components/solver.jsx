@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'preact/hooks';
+import { useSignal, useSignalEffect } from '@preact/signals';
 import classNames from 'classnames';
 import {
 	Recipes, Items, StringFromTypes, t,
@@ -18,7 +19,7 @@ import Recipe from './recipe.jsx';
 import Tech from './tech.jsx';
 import FlowGraph from './flow-graph.jsx';
 import FlowTotals from './flow-totals.jsx';
-import { buildingForRecipe } from '../lib/flow.js';
+import { buildingForRecipe, chainItems } from '../lib/flow.js';
 
 
 
@@ -360,6 +361,18 @@ export default function Solver(props) {
 	
 	window.solve = solve;
 	window.solveNodes = Array.from(solveNodes);
+	
+	// The list of items above the calculator, to pick which ones are imported. It follows every setting the
+	// chain is built from (alternate recipes, imports, research…) through a signal effect, since most of them are
+	// not read while this renders. Only set when it changes, since everything that reads it renders again
+	const currentProducts = useSignal(products);
+	useEffect(() => { currentProducts.value = products; });
+	useSignalEffect(() => {
+		const items = chainItems(currentProducts.value);
+		const before = state.chainItems.peek();
+		if(items.length !== before.length || items.some((entry, index) => entry.item !== before[index].item || entry.needed !== before[index].needed))
+			state.chainItems.value = items;
+	});
 	
 	
 	const [unlockedProliferators, hasProliferators] = useMemo(() => {

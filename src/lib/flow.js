@@ -121,8 +121,9 @@ export function wholeBuildings(amount) {
 
 // Mirrors the maths of <SolveTree> in components/solver.jsx
 // `products` is a list of { solve, throughput }: the solved tree of each product and how much of it to make a minute.
-// With `exact`, every step is drawn as its individual buildings
-export function buildFlow(products, { exact = false } = {}) {
+// With `exact`, every step is drawn as its individual buildings. `imports` are the item IDs brought in by an
+// Interstellar Logistics Station: an ILS card feeds them in and the steps that would make them are left out
+export function buildFlow(products, { exact = false, imports = new Set(state.imported.value) } = {}) {
 	const nodes = new Map();
 	const links = new Map();
 
@@ -201,6 +202,18 @@ export function buildFlow(products, { exact = false } = {}) {
 		if(parent) addLink(node.key, parent, ingredient, throughput);
 
 		if(children) children.forEach((child, index) => {
+			const id = recipe.items[index];
+			const rate = facilities * recipe.itemCounts[index] * (60/recipe.timeSpend*60) * modifier;
+
+			// Each step that takes an imported item gets a station of its own, so no belt crosses the graph to reach it
+			if(imports.has(id))
+			{
+				const station = getNode(`import:${id}>${node.key}`, () => ({ kind: 'import', item: Items.find(item => item.id === id), rate: 0, consumer: node.key }));
+				station.rate += rate;
+				addLink(station.key, node.key, id, rate);
+				return;
+			}
+
 			if(Array.isArray(child))
 			{
 				const item = Items.find(item => item.id === recipe.items[index]);
@@ -220,8 +233,7 @@ export function buildFlow(products, { exact = false } = {}) {
 
 			if(!child) return;
 
-			const itemsPerMinute = recipe.itemCounts[index] * (60/recipe.timeSpend*60);
-			walk(child, facilities * itemsPerMinute * modifier, recipe.items[index], node.key, [...path, recipe]);
+			walk(child, rate, id, node.key, [...path, recipe]);
 		});
 	}
 
@@ -259,6 +271,35 @@ function inputRows(node, nodes) {
 
 
 
+// Every item the line sends from one of its steps to another, so each one could be brought in instead of made here.
+// The products themselves are left out. `depth` is how far down the chain the item is made (0 for gathered),
+// `needed` is false once something further up is imported and nothing else uses it
+export function chainItems(products) {
+	const full = buildFlow(products, { imports: new Set() });
+	const byKey = new Map(full.nodes.map(node => [node.key, node]));
+	const depths = new Map();
+	const depth = (node, path = []) => {
+		if(node.kind !== 'recipe' || path.includes(node)) return 0;
+		if(!depths.has(node)) depths.set(node, 1 + Math.max(0, ...node.inputs.map(link => depth(byKey.get(link.from), [...path, node]))));
+		return depths.get(node);
+	};
+
+	const made = new Set(Array.from(full.roots).flatMap(node => node.recipe.results));
+	const items = new Map();
+	for(const link of full.links)
+	{
+		if(made.has(link.item)) continue;
+		const at = depth(byKey.get(link.from));
+		const known = items.get(link.item);
+		if(!known || known.depth < at) items.set(link.item, { item: Items.find(item => item.id === link.item), depth: at });
+	}
+
+	const current = new Set(buildFlow(products).links.map(link => link.item));
+	return Array.from(items.values())
+		.map(entry => ({ ...entry, needed: current.has(entry.item.id) }))
+		.sort((a, b) => a.depth - b.depth || a.item.name.localeCompare(b.item.name));
+}
+
 // Individual cards: one per building in the exact layout, and one per mining machine that was filled in as
 // placed (state.miners). They are joined by plain lines, with no splitters: where and how belts are split and
 // joined is left to whoever builds it. What each building makes is handed to the
@@ -290,6 +331,19 @@ function expandDirect(nodes, links, exact) {
 					stepFacilities: step.facilities,
 				};
 			});
+		}
+
+		// A station feeding a step drawn as single buildings is split the same way: one per building
+		else if(step.kind === 'import' && unitsOf.get(step.consumer)?.length > 1)
+		{
+			const consumers = unitsOf.get(step.consumer);
+			units = consumers.map((consumer, index) => ({
+				...step,
+				key: `${step.key}#${index + 1}`,
+				rate: step.rate * consumer.share,
+				share: consumer.share,
+				consumer: consumer.key,
+			}));
 		}
 
 		else if(step.kind === 'source')
@@ -394,7 +448,7 @@ const SplitterMetrics = { width: 136, header: 30, row: 22, padding: 6 };
 function measureNode(node, exact) {
 	const metrics = node.kind === 'splitter'? SplitterMetrics : Metrics;
 	// A splitter shows what comes in as one row, however many buildings send it
-	const rows = node.kind === 'source'? 1 : node.kind === 'splitter'? Math.max(node.outputs.length, 1) : Math.max((node.inputRows || node.inputs).length + node.locked.length, node.outputs.length, 1);
+	const rows = node.kind === 'source' || node.kind === 'import'? 1 : node.kind === 'splitter'? Math.max(node.outputs.length, 1) : Math.max((node.inputRows || node.inputs).length + node.locked.length, node.outputs.length, 1);
 	node.width = metrics.width;
 	node.header = metrics.header;
 	node.row = metrics.row;
@@ -410,6 +464,7 @@ export const Layouts = [
 ];
 
 const StageGap = 300; // Room between stages for the splitters that sit there
+const StationGap = 80; // Between an ILS card and the stage it feeds
 
 // Stages layout: which of the four fixed stages a card belongs to; splitters belong to none
 function fixedStages(nodes, byKey, isFinal) {
@@ -431,7 +486,7 @@ function prerequisiteStages(nodes, byKey, isFinal) {
 
 	function depth(node, path = []) {
 		if(node.kind === 'splitter') return depth(byKey.get(node.producer), path);
-		if(node.kind === 'source' || node.recipe.type === 'SMELT') return 0;
+		if(node.kind === 'source' || node.kind === 'import' || node.recipe.type === 'SMELT') return 0;
 		if(depths.has(node)) return depths.get(node);
 		if(path.includes(node)) return 0;
 
@@ -490,11 +545,13 @@ function columnsByStage(nodes, byKey, { stageOf, labels }) {
 	const present = Array.from(labels.keys()).filter(stage => nodes.some(node => stageOf(node) === stage));
 	const splitters = new Map(present.map(stage => [stage, []])); // stage → its splitters, by place in the chain
 	const stageNodes = new Map(present.map(stage => [stage, []]));
+	const stations = new Map(present.map(stage => [stage, []])); // stage → the ILS cards feeding it
 
 	for(const node of nodes)
 	{
 		const stage = stageOf(node);
 		if(stage) stageNodes.get(stage).push(node);
+		else if(node.kind === 'import') stations.get(stageOf(byKey.get(node.consumer))).push(node);
 		else
 		{
 			const chains = splitters.get(stageOf(byKey.get(node.producer)));
@@ -508,6 +565,13 @@ function columnsByStage(nodes, byKey, { stageOf, labels }) {
 	let x = Metrics.margin;
 
 	present.forEach((stage, index) => {
+		// Stations bringing in what this stage takes sit just before it, in a column of their own
+		if(stations.get(stage).length)
+		{
+			columns.push({ nodes: stations.get(stage), x, width: Metrics.width, stations: true });
+			x += Metrics.width + StationGap;
+		}
+
 		columns.push({ nodes: stageNodes.get(stage), x, width: Metrics.width });
 		stages.push({ label: labels.get(stage), x, width: Metrics.width });
 		x += Metrics.width;
@@ -611,10 +675,12 @@ export function layoutFlow(flow, offsets, layout = 'default') {
 	// Now that the gathered resources have found their order, group every other column by the resources its
 	// cards are made from: everything from the first resource alone, then what mixes it with later ones,
 	// then the second resource, and so on. Keeps, say, the copper smelter from splitting up the iron ones
-	const sources = nodes.filter(node => node.kind === 'source').sort((a, b) => centre(a) - centre(b));
+	// Imported items count as resources of their own here
+	const isStart = node => node.kind === 'source' || node.kind === 'import';
+	const sources = nodes.filter(isStart).sort((a, b) => centre(a) - centre(b));
 	if(sources.length > 1)
 	{
-		const made = new Map(nodes.map(node => [node, new Set(node.kind === 'source'? [sources.indexOf(node)] : [])]));
+		const made = new Map(nodes.map(node => [node, new Set(isStart(node)? [sources.indexOf(node)] : [])]));
 		for(let pass = 0; pass < nodes.length; ++pass)
 		{
 			let changed = false;
@@ -639,7 +705,24 @@ export function layoutFlow(flow, offsets, layout = 'default') {
 			return 0;
 		});
 	}
-	const tallest = stack();
+	let tallest = stack();
+
+	// Each ILS card moves level with the card it feeds, pushed down only as far as it takes to not overlap
+	for(const column of columns.filter(column => column.stations))
+	{
+		const wanted = node => {
+			const consumer = byKey.get(node.consumer);
+			return consumer.y + (consumer.height - node.height) / 2;
+		};
+		column.nodes.sort((a, b) => wanted(a) - wanted(b));
+		let y = -Infinity;
+		for(const node of column.nodes)
+		{
+			node.y = Math.max(wanted(node), y);
+			y = node.y + node.height + Metrics.rowGap;
+		}
+		tallest = Math.max(tallest, y - Metrics.rowGap - top);
+	}
 	
 	if(offsets) for(const node of nodes)
 	{
@@ -669,7 +752,7 @@ export function layoutFlow(flow, offsets, layout = 'default') {
 	{
 		const from = byKey.get(link.from);
 		const to = byKey.get(link.to);
-		const index = from.kind === 'source'? 0 : Math.max(0, from.outputs.findIndex(output => output.item === link.item && (!output.to || output.to === link.to || output.step === (to.unitOf || to.key))));
+		const index = from.kind === 'source' || from.kind === 'import'? 0 : Math.max(0, from.outputs.findIndex(output => output.item === link.item && (!output.to || output.to === link.to || output.step === (to.unitOf || to.key))));
 		link.x1 = from.x + from.width;
 		link.y1 = from.y + from.header + index * from.row + from.row / 2;
 		const bend = Math.max(50, (link.x2 - link.x1) / 2);

@@ -34,6 +34,13 @@ export default function FlowTotals({ products }) {
 	const sorter = bestSorter();
 	const buildings = new Map(); // building id → { build, exact, uses }
 	const resources = []; // gathered resources that have no fixed building count
+	// Every step that takes an imported item has its own station: add them up per item
+	const imports = Array.from(flow.nodes.filter(node => node.kind === 'import').reduce((byItem, node) => {
+		const entry = byItem.get(node.item.id) || { item: node.item, rate: 0, stations: 0 };
+		entry.rate += node.rate;
+		entry.stations += 1;
+		return byItem.set(node.item.id, entry);
+	}, new Map()).values());
 
 	function add(id, need, use) {
 		if(!buildings.has(id)) buildings.set(id, { id, build: 0, exact: 0, uses: [] });
@@ -136,8 +143,30 @@ export default function FlowTotals({ products }) {
 				</table>
 			)}
 
+			{imports.length > 0 && (
+				<table>
+					<caption>Brought in by Interstellar Logistics Station</caption>
+					<thead>
+						<tr>
+							<th scope="col">Item</th>
+							<th scope="col">Stations</th>
+							<th scope="col">Amount</th>
+						</tr>
+					</thead>
+					<tbody>
+						{imports.map(entry =>
+							<tr key={entry.item.id}>
+								<td class="building"><Item item={entry.item} named/></td>
+								<td class="build">{entry.stations}&times;</td>
+								<td class="uses">{formatRate(entry.rate)}</td>
+							</tr>
+						)}
+					</tbody>
+				</table>
+			)}
+
 			<p class="note">
-				Splitters and belts are not counted.
+				Splitters, belts and the stations that bring in imported items are not counted.
 				"Build" rounds every production step up to whole buildings, so it can be higher than the exact need.
 				Sorters use the fastest type your research has unlocked ({sorter.item.name}, {formatRate(sorter.perMinute)} at the shortest reach, without stacking upgrades),
 				with enough on every input and output of each building to keep it running flat out.

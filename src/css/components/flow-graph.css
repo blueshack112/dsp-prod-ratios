@@ -73,8 +73,7 @@
 	.combo-selector.is-settings {
 		grid-template-areas:
 			"specific proliferator seep mining"
-			"buildings buildings buildings buildings"
-			"recipes recipes recipes recipes"
+			"preferred preferred preferred preferred"
 		;
 	}
 
@@ -201,6 +200,11 @@
 
 	.flow-node.is-source {
 		background-color: lch(22 18 240);
+	}
+
+	.flow-node.is-import {
+		background-color: lch(22 24 160);
+		border-style: dashed;
 	}
 
 	.flow-node.is-splitter {

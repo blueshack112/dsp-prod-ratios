@@ -240,6 +240,21 @@ function FlowNode({ node, isFinal, exact }) {
 		);
 	}
 	
+	if(node.kind === 'import') return (
+		<div class={classNames('flow-node is-import', { 'is-selected': isSelected })} data-key={node.key} style={style}>
+			<div class="flow-head" title={`${node.item.name} is made elsewhere and brought in by an Interstellar Logistics Station. Tick it again above the graph to make it on this line.`}>
+				<Item id={2104 /* Interstellar Logistics Station */}/>
+				<div class="flow-title">
+					<span class="name">{Items.find(item => item.id === 2104).name}</span>
+					<span class="making">importing {node.item.name}</span>
+				</div>
+			</div>
+			<ul class="flow-outputs">
+				<li><Rate rate={node.rate}/><Item item={node.item}/></li>
+			</ul>
+		</div>
+	);
+
 	if(node.kind === 'source')
 	{
 		const gatherer = buildingForResource(node.item);

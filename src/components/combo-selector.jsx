@@ -20,6 +20,45 @@ import Tech from './tech.jsx';
 
 
 
+// Unticking an item brings it in by an Interstellar Logistics Station instead of making it on this line
+function toggleImported(id) {
+	const imported = state.imported.value;
+	state.imported.value = imported.includes(id)? imported.filter(other => other !== id) : [...imported, id];
+}
+
+function ChainItems() {
+	const items = state.chainItems.value;
+	const imported = state.imported.value;
+	const importing = items.filter(({ item }) => imported.includes(item.id));
+	const rows = Math.ceil(items.length / Math.ceil(items.length / 10));
+	
+	return (
+		<details key="chain-items" class="chain-items" open>
+			<summary>Made on this line{importing.length > 0 && <span class="count"> ({importing.length} imported)</span>}</summary>
+			<p class="note">Untick what you already make elsewhere: the graph brings it in by an Interstellar Logistics Station instead of building it.</p>
+			<div class="fields" style={{ '--rows': rows }}>
+				{items.map(({ item, needed }) => {
+					const isImported = imported.includes(item.id);
+					return (
+						<label
+							key={item.id}
+							class={classNames({ 'is-imported': isImported, 'is-unneeded': !needed && !isImported })}
+							title={isImported? `${item.name} comes in by Interstellar Logistics Station` : needed? `${item.name} is made on this line` : `${item.name} is not needed: what uses it is imported`}
+						>
+							<input type="checkbox" checked={!isImported} onChange={() => toggleImported(item.id)}/>
+							<Item item={item} named/>
+						</label>
+					);
+				})}
+			</div>
+			{importing.length > 0 && (
+				<button type="button" class="reset" onClick={() => state.imported.value = imported.filter(id => !items.some(({ item }) => item.id === id))}>Make everything here</button>
+			)}
+		</details>
+	);
+}
+
+
 function onFactor(event) {
 	// setFactor w/ event.target.value
 	state.factor.value = event.target.valueAsNumber;
@@ -301,6 +340,8 @@ export default function ComboSelector(props) {
 					</label>
 				)}
 				
+				<div class="preferred-row">
+				<div class="preferred-stack">
 				{preferredBuildings.length > 0 && (
 					<details key="preferred-buildings" class="preferred preferred-buildings">
 						<summary>Preferred Buildings</summary>
@@ -450,6 +491,9 @@ export default function ComboSelector(props) {
 						</div>
 					</details>
 				)}
+				</div>
+				{state.recipe.value && state.chainItems.value.length > 0 && <ChainItems/>}
+				</div>
 			</div>
 			
 		</>

@@ -41,6 +41,12 @@ const state = {
 	// Items that are not sprayed on their way into the buildings that use them. A step only gets its
 	// proliferator bonus when every one of its inputs is sprayed, as in the game
 	unsprayed: temporarySignal('unsprayed', []),
+	// Items made elsewhere and brought in by an Interstellar Logistics Station. The graph and totals draw an ILS
+	// in place of the part of the chain that would make them
+	imported: temporarySignal('imported', []),
+	// What the current line makes or gathers to feed its own steps, before anything is imported: [{ item, depth, needed }].
+	// Set by the solver
+	chainItems: signal([]),
 	proliferatorPreset: temporarySignal('proliferatorPreset', new Map(), {
 		restore: map => new Map(map),
 		persist: map => Array.from(map.entries()),
