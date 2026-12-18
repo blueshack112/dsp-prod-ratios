@@ -30,20 +30,24 @@ function ChainItems() {
 	const items = state.chainItems.value;
 	const imported = state.imported.value;
 	const importing = items.filter(({ item }) => imported.includes(item.id));
-	const rows = Math.ceil(items.length / Math.ceil(items.length / 10));
+	// Ingredients of an imported item are hidden: nothing on this line uses them any more.
+	// Ones that are imported themselves stay, so they can still be ticked back on
+	const shown = items.filter(({ item, needed }) => needed || imported.includes(item.id));
+	// Spread across up to 4 columns before the list grows taller
+	const rows = Math.max(1, Math.ceil(shown.length / 4));
 	
 	return (
 		<details key="chain-items" class="chain-items" open>
 			<summary>Made on this line{importing.length > 0 && <span class="count"> ({importing.length} imported)</span>}</summary>
 			<p class="note">Untick what you already make elsewhere: the graph brings it in by an Interstellar Logistics Station instead of building it.</p>
 			<div class="fields" style={{ '--rows': rows }}>
-				{items.map(({ item, needed }) => {
+				{shown.map(({ item }) => {
 					const isImported = imported.includes(item.id);
 					return (
 						<label
 							key={item.id}
-							class={classNames({ 'is-imported': isImported, 'is-unneeded': !needed && !isImported })}
-							title={isImported? `${item.name} comes in by Interstellar Logistics Station` : needed? `${item.name} is made on this line` : `${item.name} is not needed: what uses it is imported`}
+							class={classNames({ 'is-imported': isImported })}
+							title={isImported? `${item.name} comes in by Interstellar Logistics Station` : `${item.name} is made on this line`}
 						>
 							<input type="checkbox" checked={!isImported} onChange={() => toggleImported(item.id)}/>
 							<Item item={item} named/>

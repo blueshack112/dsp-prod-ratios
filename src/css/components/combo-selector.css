@@ -240,10 +240,6 @@
 		text-decoration: line-through;
 	}
 	
-	.combo-selector .chain-items label.is-unneeded {
-		opacity: 0.4;
-	}
-	
 	.combo-selector .chain-items .count {
 		color: var(--neon-yellow);
 	}
