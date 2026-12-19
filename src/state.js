@@ -109,6 +109,30 @@ const state = {
 localStorage.setItem('last-visit', new Date());
 
 
+// Building tiers, slowest first. A preferred building that the current research has not unlocked (for example
+// after syncing a new game) falls back to the best unlocked tier below it, or the first unlocked one, or the
+// first tier when none is unlocked yet
+const BuildingTiers = {
+	assembler: [2303, 2304, 2305, 2318],
+	smelter: [2302, 2315, 2319],
+	chemical: [2309, 2317],
+	belt: [2001, 2002, 2003],
+	miner: [2301, 2316],
+};
+
+effect(() => {
+	const unlocked = state.itemsUnlockedSet.value;
+	for(const [name, tiers] of Object.entries(BuildingTiers))
+	{
+		const preferred = state.preferred[name];
+		const current = preferred.peek();
+		if(unlocked.has(current)) continue;
+		const below = tiers.slice(0, Math.max(tiers.indexOf(current), 0)).filter(id => unlocked.has(id));
+		preferred.value = below.pop() ?? tiers.find(id => unlocked.has(id)) ?? tiers[0];
+	}
+});
+
+
 
 (async () => {
 	// Fetch the latest news, or cached network request if still fresh
