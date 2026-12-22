@@ -410,8 +410,9 @@ export default function Solver(props) {
 			else
 			{
 				let { canProduceExtra, canSpeedupProduction } = Proliferator.RecipeBonuses(solve.recipe);
-				if((proliferator === 'speedup' && !canSpeedupProduction)
-				|| (proliferator === 'extra' && !canProduceExtra)) proliferator = 'none';
+				// As in the game, a recipe that cannot give extra products is sped up by its sprayed inputs instead
+				if(proliferator === 'extra' && !canProduceExtra) proliferator = 'speedup';
+				if(proliferator === 'speedup' && !canSpeedupProduction) proliferator = 'none';
 			}
 			
 			preset.set(solve.id, proliferator);
@@ -448,8 +449,9 @@ export default function Solver(props) {
 			else
 			{
 				let { canProduceExtra, canSpeedupProduction } = Proliferator.RecipeBonuses(solve.recipe);
-				if((proliferator === 'speedup' && !canSpeedupProduction)
-				|| (proliferator === 'extra' && !canProduceExtra)) proliferator = 'none';
+				// As in the game, a recipe that cannot give extra products is sped up by its sprayed inputs instead
+				if(proliferator === 'extra' && !canProduceExtra) proliferator = 'speedup';
+				if(proliferator === 'speedup' && !canSpeedupProduction) proliferator = 'none';
 			}
 			
 			preset.set(solve.id, proliferator);
