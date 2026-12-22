@@ -2,9 +2,13 @@
 
 Preact + Vite calculator for Dyson Sphere Program. `npm run dev` serves it at http://localhost:5173 (pages: `/`, `/research`, calculator, recipes).
 
-## Game questions
+## Game mechanics: this repository is NOT the source of truth
 
-For DSP gameplay facts (building power, speeds, mechanics), search the web and cite sources (dsp-wiki.com is the most reliable). Do not dig through this repo's data/locale files for them.
+This is just a calculator. The game keeps changing and its rules get updated, so nothing in this repository is final law: not the code, not `src/data`, not the locale files, and not the numbers in this file.
+
+- Check game mechanics (proliferator rules, building power, speeds, recipes, unlocks) online before answering, before changing a rule in the calculator, and before defending a number it gives. Use the wiki (dsp-wiki.com), patch notes and forums, and cite the sources. Prefer recent ones, since older posts may describe an earlier version.
+- When the game and the calculator disagree, trust what the user sees in the game and treat the calculator as wrong until shown otherwise.
+- Do not present something read from this repository's code or data as how the game works. If it could not be confirmed online, say so plainly.
 
 ## Reading DSP blueprints
 
