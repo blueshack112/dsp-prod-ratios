@@ -69,8 +69,10 @@ const state = {
 		})
 		.filter(([item, recipes]) => recipes.length > (item.miningFrom? 0 : 1))
 		.reduce((accumulator, [item, recipes]) => {
-			let recipe = recipes[0]; // Should be fine with first recipe as default
-			accumulator[item.id] = persistentSignal(`preferred.${item.id}`, recipe.id);
+			// Should be fine with first recipe as default, except for Silicon Ore: it is mined unless smelting
+			// it from Stone is picked. An item's own ID stands for gathering it
+			const initial = item.id === 1003 /* Silicon Ore */? item.id : recipes[0].id;
+			accumulator[item.id] = persistentSignal(`preferred.${item.id}`, initial);
 			return accumulator;
 		}, {})
 	},

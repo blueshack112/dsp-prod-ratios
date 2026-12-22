@@ -9,7 +9,6 @@ import {
 	FractionationProductionSpeed,
 	BeltTransportSpeed,
 	Proliferator,
-	RecipesIgnored,
 } from '../lib/data.js';
 import state from '../state.js';
 
@@ -38,7 +37,7 @@ export function SolverTree(recipe) {
 				let item = itemsUnlocked.find(item => item.id === id);
 				let subNodes = [];
 				
-				let subRecipes = recipesUnlocked.filter(subRecipe => recipe !== subRecipe && subRecipe.results.includes(id) && !RecipesIgnored.has(subRecipe.id));
+				let subRecipes = recipesUnlocked.filter(subRecipe => recipe !== subRecipe && subRecipe.results.includes(id));
 				// if(!subRecipes.length)
 				
 				if(!subRecipes.length || item.miningFrom)

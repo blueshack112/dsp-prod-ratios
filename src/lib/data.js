@@ -312,10 +312,6 @@ export function ItemsUnlocked(research, returnSet = false) {
 	return Items.filter(item => unlocked.has(item.id));
 }
 
-export const RecipesIgnored = new Set([
-	34, /* Silicon Ore from Stone */
-]);
-
 
 
 Proliferator.Mix = {
