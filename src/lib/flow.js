@@ -29,7 +29,7 @@ export function buildingForRecipe(recipe) {
 
 
 // Which building gathers a raw resource, and how much one of them (or one vein under it) yields per minute.
-// Vein yields include the mining speed setting (Vein Utilization research); where it depends on the planet there is none.
+// Vein and pump yields include the mining speed setting (Vein Utilization research); where it depends on the planet there is none.
 const VeinItems = new Set([1001, 1002, 1003, 1004, 1005, 1006, 1011, 1012, 1013, 1014, 1015, 1016, 1117]);
 const PumpItems = new Set([1000, 1116]); // Water, Sulfuric Acid
 const OrbitItems = new Set([1120, 1121]); // Hydrogen, Deuterium
@@ -57,15 +57,15 @@ export function minerYield(miner, gatherer) {
 }
 
 export function buildingForResource(item) {
+	const research = (state.miningSpeed.value > 0? state.miningSpeed.value : 100) / 100;
 	if(VeinItems.has(item.id))
 	{
 		// The preferred miner: a Mining Machine, or an Advanced Mining Machine (twice as fast per vein at 100% collecting speed).
 		// The mining speed research applies to either. An Advanced Mining Machine's own collecting speed is set per placed machine
 		const building = MiningSpeed.has(state.preferred.miner.value)? state.preferred.miner.value : 2301 /* Mining Machine */;
-		const research = (state.miningSpeed.value > 0? state.miningSpeed.value : 100) / 100;
 		return { building, perVein: MiningSpeed.get(building) * research };
 	}
-	if(PumpItems.has(item.id)) return { building: 2306 /* Water Pump */, perBuilding: 50 };
+	if(PumpItems.has(item.id)) return { building: 2306 /* Water Pump */, perBuilding: 50 * research };
 	if(item.id === 1007)
 	{
 		// Every seep is different, so one extractor's yield is only known once the seep's rate is filled in
