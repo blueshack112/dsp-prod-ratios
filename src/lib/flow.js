@@ -467,22 +467,49 @@ export const Layouts = [
 const StageGap = 300; // Room between stages for the splitters that sit there
 const StationGap = 80; // Between an ILS card and the stage it feeds
 
-// Stages layout: which of the four fixed stages a card belongs to; splitters belong to none
+// Smelting is split up when one smelted item is made from another: Iron Ingots in the first smelting stage,
+// Steel in the second, and so on. Returns the stage of a smelting card, and the labels of all smelting stages
+function smeltingStages(nodes, byKey, isFinal) {
+	const depths = new Map();
+
+	// How many smelting steps the longest chain up to and including this card has
+	function depth(node, path = []) {
+		if(node.kind === 'splitter') return depth(byKey.get(node.producer), path);
+		if(node.kind !== 'recipe' || path.includes(node)) return 0;
+		if(depths.has(node)) return depths.get(node);
+
+		let deepest = 0;
+		for(const link of node.inputs) deepest = Math.max(deepest, depth(byKey.get(link.from), [...path, node]));
+		if(node.recipe.type === 'SMELT') ++deepest;
+		depths.set(node, deepest);
+		return deepest;
+	}
+
+	const smeltStage = node => `smelt-${depth(node)}`;
+	const last = Math.max(0, ...nodes.filter(node => node.kind === 'recipe' && node.recipe.type === 'SMELT' && !isFinal(node)).map(node => depth(node)));
+	const smeltLabels = [];
+	for(let stage = 1; stage <= last; ++stage) smeltLabels.push([`smelt-${stage}`, last > 1? `Smelting ${stage}` : 'Smelting']);
+	return { smeltStage, smeltLabels };
+}
+
+// Stages layout: gathering, smelting, components and the final product; splitters belong to none
 function fixedStages(nodes, byKey, isFinal) {
+	const { smeltStage, smeltLabels } = smeltingStages(nodes, byKey, isFinal);
 	const stageOf = node => {
 		if(node.kind === 'source') return 'gather';
 		if(node.kind !== 'recipe') return null;
 		if(isFinal(node)) return 'final';
-		if(node.recipe.type === 'SMELT') return 'smelt';
+		if(node.recipe.type === 'SMELT') return smeltStage(node);
 		return 'make';
 	};
-	return { stageOf, labels: new Map([['gather', 'Gathering'], ['smelt', 'Smelting'], ['make', 'Components'], ['final', 'Final product']]) };
+	return { stageOf, labels: new Map([['gather', 'Gathering'], ...smeltLabels, ['make', 'Components'], ['final', 'Final product']]) };
 }
 
 // N stages layout: after gathering and smelting, a card's stage is one more than the latest stage
 // any of its ingredients is made in. Things made straight from ingots and raw resources are stage 1,
 // things needing a stage 1 part are stage 2, and so on up to the final product
 function prerequisiteStages(nodes, byKey, isFinal) {
+	const { smeltStage, smeltLabels } = smeltingStages(nodes, byKey, isFinal);
 	const depths = new Map();
 
 	function depth(node, path = []) {
@@ -501,12 +528,12 @@ function prerequisiteStages(nodes, byKey, isFinal) {
 		if(node.kind === 'source') return 'gather';
 		if(node.kind !== 'recipe') return null;
 		if(isFinal(node)) return 'final';
-		if(node.recipe.type === 'SMELT') return 'smelt';
+		if(node.recipe.type === 'SMELT') return smeltStage(node);
 		return depth(node);
 	};
 
 	const last = Math.max(0, ...nodes.filter(node => typeof stageOf(node) === 'number').map(depth));
-	const labels = new Map([['gather', 'Gathering'], ['smelt', 'Smelting']]);
+	const labels = new Map([['gather', 'Gathering'], ...smeltLabels]);
 	for(let stage = 1; stage <= last; ++stage) labels.set(stage, `Stage ${stage}`);
 	labels.set('final', 'Final product');
 	return { stageOf, labels };
